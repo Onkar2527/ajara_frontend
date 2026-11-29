@@ -20,6 +20,7 @@ export class ApplicantComponent implements OnInit {
   @Input() applicantNo!: number;
   @Input() basicInfo: BasicInfo = new BasicInfo();
   @Input() APPLICANT_ID!: number;
+  @Input() isGuardian: boolean = false;
   @Output() isMinor = new EventEmitter<boolean>();
 
   aadhaarVerify: Aadhaar = new Aadhaar(this.api, this.message);
@@ -407,6 +408,40 @@ export class ApplicantComponent implements OnInit {
     lastValueFrom(this.api.docVerifyHit(BRANCH_ID, USER_ID, doc_type));
   }
 
+  getAgeFromDob(dobVal: any): number {
+    if (!dobVal || typeof dobVal !== 'string') return 0;
+    const parts = dobVal.trim().split(' ')[0].split('T')[0].replace(/[-.]/g, '/').split('/').filter((p: any) => p.length > 0);
+    if (parts.length === 3) {
+      const day = parseInt(parts[0], 10);
+      const month = parseInt(parts[1], 10);
+      const year = parseInt(parts[2], 10);
+      if (year > 1900 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        const today = new Date();
+        let age = today.getFullYear() - year;
+        const monthDiff = (today.getMonth() + 1) - month;
+        if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < day)) {
+          age--;
+        }
+        return age >= 0 ? age : 0;
+      }
+    }
+    return 0;
+  }
+
+  isMinorApplicant(): boolean {
+    let age = Number(this.basicInfo?.['AGE_' + this.applicantNo]);
+    if ((isNaN(age) || age <= 0) && this.basicInfo?.['DOB_' + this.applicantNo]) {
+      age = this.getAgeFromDob(this.basicInfo['DOB_' + this.applicantNo]);
+    }
+    if (age > 0) {
+      return age < 18;
+    }
+    if (this.applicantNo === 1) {
+      return Boolean(this.basicInfo?.IS_MINOR);
+    }
+    return false;
+  }
+
   calculateAge() {
     let dob_key: any = 'DOB_' + this.applicantNo;
     let age_key: any = 'AGE_' + this.applicantNo;
@@ -437,7 +472,11 @@ export class ApplicantComponent implements OnInit {
           if (age >= 0 && age < 120) {
             this.basicInfo[age_key] = age;
             if (this.applicantNo === 1) {
-              this.isMinor.emit(age < 18);
+              const isMinor = age < 18;
+              this.basicInfo.IS_MINOR = isMinor;
+              this.isMinor.emit(isMinor);
+            } else if ((this.isGuardian || (this.applicantNo === 2 && Boolean(this.basicInfo.IS_MINOR))) && age < 18) {
+              this.message.error("Guardian cannot be a minor. Guardian must be 18 years or older.", "");
             }
             return;
           }
@@ -446,6 +485,10 @@ export class ApplicantComponent implements OnInit {
     }
 
     this.basicInfo[age_key] = 0;
+    if (this.applicantNo === 1 && !this.basicInfo['DOB_1']) {
+      this.basicInfo.IS_MINOR = false;
+      this.isMinor.emit(false);
+    }
   }
 
   isSearchingCustomer: boolean = false;
@@ -694,9 +737,15 @@ export class ApplicantComponent implements OnInit {
     }
 
     // Mobile
-    const mobile = (data.MOBILE || data.MOBILE_NO || data.MOBILE_NUMBER || data.MOBILENO || data.CONTACT_NO || data.PHONE || '').toString().trim();
-    if (mobile) {
-      this.basicInfo['MOBILE_' + this.applicantNo] = mobile;
+    const rawMobile = (data.MOBILE || data.MOBILE_NO || data.MOBILE_NUMBER || data.MOBILENO || data.CONTACT_NO || data.PHONE || '').toString().trim();
+    const digitsOnly = rawMobile.replace(/\D/g, '');
+    if (digitsOnly.length === 10 && /^[6-9]/.test(digitsOnly)) {
+      this.basicInfo['MOBILE_' + this.applicantNo] = digitsOnly;
+    } else if (rawMobile && /^\d+$/.test(rawMobile)) {
+      this.basicInfo['MOBILE_' + this.applicantNo] = rawMobile;
+    } else {
+      // Do not populate junk text like "CURRENT EX"
+      this.basicInfo['MOBILE_' + this.applicantNo] = '';
     }
 
     // Gender

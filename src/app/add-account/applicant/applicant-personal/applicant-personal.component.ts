@@ -646,15 +646,15 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
     { field: 'ID_PROOF', message: "Identity Proof" },
 
     { field: 'ID_PROOF_NUMBER', message: "Identity Proof Number" },
+    { field: 'PERMANENT_ADDRESS_PROOF', message: "Proof of Permanent Address" },
+    { field: 'PERMANENT_ADDRESS_PROOF_NUMBER', message: "Address Proof Number" },
 
 
     { field: 'CURRENT_AREA', message: "Current Area" },
 
     { field: 'CONSTITUTION', message: "Constitution" },
 
-    { field: 'PROFESSION', message: "Profession" },
-
-    { field: 'SOURCE_OF_FUNDS', message: "Source of Fund" }
+    { field: 'PROFESSION', message: "Profession" }
 
   ]
 
@@ -987,6 +987,10 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
     let personal: Subject<any> = new Subject();
 
     let isOk = true;
+
+    if (!this.personalInfo.SOURCE_OF_FUNDS) {
+      this.personalInfo.SOURCE_OF_FUNDS = ' ';
+    }
 
     for (let field of this.mendetory_all) {
       const val = this.personalInfo[field.field as keyof PersonalInfo];

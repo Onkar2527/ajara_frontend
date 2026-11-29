@@ -62,15 +62,14 @@ export class WebCamComponent implements OnInit {
 
     if (this.APPLICANT_ID) {
       this.getApplicant();
-      if (!this.basicInfo || !this.basicInfo.ID) {
-        this.api.getBasic(this.APPLICANT_ID).subscribe({
-          next: (res) => {
-            if (res['code'] == 200 && res['data'].length > 0) {
-              this.basicInfo = res['data'][0];
-            }
+      this.api.getBasic(this.APPLICANT_ID).subscribe({
+        next: (res) => {
+          if (res['code'] == 200 && res['data'].length > 0) {
+            this.basicInfo = res['data'][0];
+            this.syncApplicantNames();
           }
-        });
-      }
+        }
+      });
     }
 
     WebcamUtil.getAvailableVideoInputs()
@@ -113,9 +112,66 @@ export class WebCamComponent implements OnInit {
       next: (res) => {
         if (res['code'] == 200) {
           this.ApplicantData = res['data'];
+          this.syncApplicantNames();
         }
       }
     })
+  }
+
+  syncApplicantNames() {
+    if (this.basicInfo && this.ApplicantData) {
+      for (let applicant of this.ApplicantData) {
+        const appNo = applicant?.APPLICANT_NO || 1;
+        if (appNo === 1) {
+          if (this.basicInfo.PRIMARY_APPLICANT_FIRST_NAME) applicant.FIRST_NAME = this.basicInfo.PRIMARY_APPLICANT_FIRST_NAME;
+          if (this.basicInfo.PRIMARY_APPLICANT_MIDDLE_NAME) applicant.MIDDLE_NAME = this.basicInfo.PRIMARY_APPLICANT_MIDDLE_NAME;
+          if (this.basicInfo.PRIMARY_APPLICANT_LAST_NAME) applicant.LAST_NAME = this.basicInfo.PRIMARY_APPLICANT_LAST_NAME;
+        } else {
+          if ((this.basicInfo as any)[`APPLICANT${appNo}_FIRST_NAME`]) applicant.FIRST_NAME = (this.basicInfo as any)[`APPLICANT${appNo}_FIRST_NAME`];
+          if ((this.basicInfo as any)[`APPLICANT${appNo}_MIDDLE_NAME`]) applicant.MIDDLE_NAME = (this.basicInfo as any)[`APPLICANT${appNo}_MIDDLE_NAME`];
+          if ((this.basicInfo as any)[`APPLICANT${appNo}_LAST_NAME`]) applicant.LAST_NAME = (this.basicInfo as any)[`APPLICANT${appNo}_LAST_NAME`];
+        }
+      }
+    }
+  }
+
+  getApplicantName(applicant: any): string {
+    const appNo = applicant?.APPLICANT_NO || 1;
+    if (this.basicInfo) {
+      let firstName = '';
+      let middleName = '';
+      let lastName = '';
+      if (appNo === 1) {
+        firstName = this.basicInfo.PRIMARY_APPLICANT_FIRST_NAME || '';
+        middleName = this.basicInfo.PRIMARY_APPLICANT_MIDDLE_NAME || '';
+        lastName = this.basicInfo.PRIMARY_APPLICANT_LAST_NAME || '';
+      } else {
+        firstName = (this.basicInfo as any)[`APPLICANT${appNo}_FIRST_NAME`] || '';
+        middleName = (this.basicInfo as any)[`APPLICANT${appNo}_MIDDLE_NAME`] || '';
+        lastName = (this.basicInfo as any)[`APPLICANT${appNo}_LAST_NAME`] || '';
+      }
+      const fullName = `${firstName} ${middleName} ${lastName}`.trim().replace(/\s+/g, ' ');
+      if (fullName) return fullName;
+
+      const applicantsData = (this.basicInfo as any)['APPLICANTS_DATA'];
+      if (applicantsData) {
+        try {
+          const apps = typeof applicantsData === 'string'
+            ? JSON.parse(applicantsData)
+            : applicantsData;
+          if (Array.isArray(apps) && apps.length >= appNo) {
+            const targetApp = apps[appNo - 1];
+            if (targetApp) {
+              const appFullName = `${targetApp.FIRST_NAME || ''} ${targetApp.MIDDLE_NAME || ''} ${targetApp.LAST_NAME || ''}`.trim().replace(/\s+/g, ' ');
+              if (appFullName) return appFullName;
+            }
+          }
+        } catch (e) {}
+      }
+    }
+
+    const fallback = `${applicant?.FIRST_NAME || ''} ${applicant?.MIDDLE_NAME || ''} ${applicant?.LAST_NAME || ''}`.trim().replace(/\s+/g, ' ');
+    return fallback || `Applicant ${appNo}`;
   }
 
   takePicture(applicant: Documents) {
@@ -262,7 +318,7 @@ export class WebCamComponent implements OnInit {
 
 
     const drawerRef = this.drawerService.create({
-      nzTitle: "Create Documents",
+      nzTitle: "Documents - " + this.getApplicantName(applicant),
       nzContent: this.documentAddTpl,
       nzWidth: window.screen.availWidth,
       nzFooter: footer

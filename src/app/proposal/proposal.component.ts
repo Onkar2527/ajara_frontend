@@ -1,4 +1,4 @@
-import { Component, OnInit, TemplateRef, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, TemplateRef, ViewChild } from '@angular/core';
 import { NzDrawerRef, NzDrawerService } from 'ng-zorro-antd/drawer';
 import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { AddAccountComponent } from '../add-account/add-account/add-account.component';
@@ -62,7 +62,7 @@ export class ProposalComponent implements OnInit {
 
   @ViewChild('TabFooterTplVerifier', { static: false }) TabFooterTplVerifier?: TemplateRef<{}>;
 
-  constructor(private api: ApiService, private message: NzNotificationService, private drawerService: NzDrawerService, private modal: NzModalService) { }
+  constructor(private api: ApiService, private message: NzNotificationService, private drawerService: NzDrawerService, private modal: NzModalService, private cdr: ChangeDetectorRef) { }
 
   ROLE_ID!: number;
 
@@ -101,6 +101,78 @@ export class ProposalComponent implements OnInit {
         }
       })
     }
+  }
+
+  applicantPersonalDetails: any[] = [];
+
+  getApplicantPersonalDetails() {
+    this.applicantPersonalDetails = [];
+    for (let proposal of this.DraftsData) {
+      if (proposal.ID) {
+        this.api.getAllAplicant(proposal.ID).subscribe({
+          next: (res) => {
+            if (res['code'] == 200 && res['data'] && res['data'].length > 0) {
+              const primaryApplicant = res['data'].find((a: any) => a.APPLICANT_NO == 1) || res['data'][0];
+              if (primaryApplicant) {
+                if (primaryApplicant.EMAIL_ID) {
+                  proposal.EMAIL_ID = primaryApplicant.EMAIL_ID;
+                }
+                const mob = primaryApplicant.MOBILE_NUMBER || primaryApplicant.MOBILE || primaryApplicant.MOBILE_NO;
+                if (!proposal.MOBILE_1 && mob) {
+                  proposal.MOBILE_1 = mob;
+                }
+                this.applicantPersonalDetails.push({
+                  APPLICANT_ID: proposal.ID,
+                  EMAIL_ID: primaryApplicant.EMAIL_ID,
+                  MOBILE_NUMBER: mob
+                });
+                this.cdr.markForCheck();
+              }
+            }
+          }
+        });
+      }
+    }
+  }
+
+  getApplicantMobile(proposal: any): string {
+    if (!proposal) return '';
+    if (proposal.MOBILE_1) return String(proposal.MOBILE_1);
+    if (proposal.MOBILE_NO_1) return String(proposal.MOBILE_NO_1);
+    if (proposal.MOBILE_NO) return String(proposal.MOBILE_NO);
+    if (proposal.MOBILE_NUMBER) return String(proposal.MOBILE_NUMBER);
+    if (proposal.MOBILE) return String(proposal.MOBILE);
+    if (proposal.APPLICANTS_DATA) {
+      try {
+        const apps = typeof proposal.APPLICANTS_DATA === 'string' ? JSON.parse(proposal.APPLICANTS_DATA) : proposal.APPLICANTS_DATA;
+        if (Array.isArray(apps) && apps.length > 0) {
+          const app1 = apps[0];
+          const m = app1.MOBILE || app1.MOBILE_NO || app1.MOBILE_NUMBER || app1.MOBILENO || app1.CONTACT_NO;
+          if (m) return String(m);
+        }
+      } catch (e) { }
+    }
+    const detail = this.applicantPersonalDetails.find(d => d.APPLICANT_ID == proposal.ID);
+    if (detail && detail.MOBILE_NUMBER) return String(detail.MOBILE_NUMBER);
+    return '';
+  }
+
+  getApplicantEmail(proposal: any): string {
+    if (!proposal) return '';
+    if (proposal.EMAIL_ID) return String(proposal.EMAIL_ID);
+    if (proposal.EMAIL) return String(proposal.EMAIL);
+    if (proposal.APPLICANTS_DATA) {
+      try {
+        const apps = typeof proposal.APPLICANTS_DATA === 'string' ? JSON.parse(proposal.APPLICANTS_DATA) : proposal.APPLICANTS_DATA;
+        if (Array.isArray(apps) && apps.length > 0) {
+          const app1 = apps[0];
+          const e = app1.EMAIL_ID || app1.EMAIL;
+          if (e) return String(e);
+        }
+      } catch (e) { }
+    }
+    const detail = this.applicantPersonalDetails.find(d => d.APPLICANT_ID == proposal.ID);
+    return detail ? String(detail.EMAIL_ID || '') : '';
   }
 
   getAccountType(id: 'A'
@@ -166,6 +238,7 @@ export class ProposalComponent implements OnInit {
     this.getTabs(data.ID, data.TRACK_ID);
 
     this.APPLICANT_ID = data.ID;
+
     console.log("APPLICANT_ID", this.APPLICANT_ID);
 
     let role_id = Number(sessionStorage.getItem('ROLE_ID'))
@@ -373,6 +446,7 @@ export class ProposalComponent implements OnInit {
           console.log("res['data']", res['data'])
           this.DraftsData = res['data'];
           this.getDepositeInfo()
+          this.getApplicantPersonalDetails()
           this.dataCount = res['count'];
           console.log("res['data']", res['data'])
           this.TableLoading = false;
@@ -529,7 +603,7 @@ export class ProposalComponent implements OnInit {
               return true;
             }
           }
-        } catch (e) {}
+        } catch (e) { }
       }
     }
 
@@ -609,7 +683,7 @@ export class ProposalComponent implements OnInit {
 
     for (let appNo = 1; appNo <= totalApplicants; appNo++) {
       const appDocs = docArray.filter(doc => doc.APPLICANT_NO == appNo);
-      
+
       let hasId = false;
       let hasAddress = false;
       let hasPhoto = false;
@@ -755,7 +829,7 @@ export class ProposalComponent implements OnInit {
 
     for (let appNo = 1; appNo <= totalApplicants; appNo++) {
       const appDocs = docArray.filter(doc => doc.APPLICANT_NO == appNo);
-      
+
       let hasId = false;
       let hasAddress = false;
       let hasPhoto = false;
@@ -922,6 +996,8 @@ export class ProposalComponent implements OnInit {
       data["Customer ID"] = proposal.CUSTOMER_ID_1;
       data["Aadhaar Number"] = proposal.AADHAAR_NO_1;
       data["DBT (Direct Benefit Transfer) Required"] = proposal.IS_AADHAAR_DBT ? "Yes" : "No";
+      data["Mobile Number"] = this.getApplicantMobile(proposal);
+      data["Email ID"] = proposal.EMAIL_ID || this.getApplicantEmail(proposal);
       // for (let temp of xlsx_template) {
       //   let header = temp.header;
 

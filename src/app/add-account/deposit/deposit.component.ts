@@ -39,10 +39,7 @@ export class DepositComponent implements OnInit {
     { field: 'TRANSFER_DATE', message: 'Cheque Date' },
   ];
 
-  mendetory_non_saving = [
-    { field: 'DEPOSIT_AMOUNT', message: 'Deposit Amount' },
-    { field: 'RATE_OF_INTEREST', message: 'Rate of Interest' },
-  ];
+  mendetory_non_saving: Array<{ field: string; message: string }> = [];
 
   catagoryA = false;
   catagoryB = false;
@@ -68,7 +65,16 @@ export class DepositComponent implements OnInit {
     this.getAccountCatB();
     this.changeScheme();
     this.depositInfo.SCHEME_CODE_NEW = this.depositInfo.SCHEME_CODE;
-
+    if (!this.isReviewMode() && this.depositInfo.SCHEME_CODE) {
+      if (this.depositInfo.ACCOUNT_TYPE === 'A' || this.depositInfo.ACCOUNT_TYPE === 'G') {
+        this.fetchInterestRate();
+      } else if (
+        (this.depositInfo.ACCOUNT_TYPE === 'D' || this.depositInfo.ACCOUNT_TYPE === 'E' || this.depositInfo.ACCOUNT_TYPE === 'F') &&
+        this.depositInfo.TANURE_DAYS !== undefined && this.depositInfo.TANURE_DAYS !== null && String(this.depositInfo.TANURE_DAYS).trim() !== ''
+      ) {
+        this.fetchInterestRate();
+      }
+    }
   }
 
   MASTERS = [
@@ -87,7 +93,12 @@ export class DepositComponent implements OnInit {
   changeCategory() {
     this.depositInfo.SCHEME_CODE_NEW = this.depositInfo.SCHEME_CODE;
     if (!this.isReviewMode()) {
-      if (this.depositInfo.ACCOUNT_TYPE === 'A' || (this.depositInfo.TANURE_DAYS !== undefined && this.depositInfo.TANURE_DAYS !== null && String(this.depositInfo.TANURE_DAYS).trim() !== '')) {
+      if (this.depositInfo.ACCOUNT_TYPE === 'A' || this.depositInfo.ACCOUNT_TYPE === 'G') {
+        this.fetchInterestRate();
+      } else if (
+        (this.depositInfo.ACCOUNT_TYPE === 'D' || this.depositInfo.ACCOUNT_TYPE === 'E' || this.depositInfo.ACCOUNT_TYPE === 'F') &&
+        this.depositInfo.TANURE_DAYS !== undefined && this.depositInfo.TANURE_DAYS !== null && String(this.depositInfo.TANURE_DAYS).trim() !== ''
+      ) {
         this.fetchInterestRate();
       }
     }
@@ -188,7 +199,8 @@ export class DepositComponent implements OnInit {
 
     let bankCode = sessionStorage.getItem('BANK_CODE') || '1';
     let branchCode = sessionStorage.getItem('BRANCH_ID') || '1';
-    let staff = sessionStorage.getItem('USER_ID') || 'N';
+    let isStaff = sessionStorage.getItem('IS_STAFF');
+    let staff = (isStaff === 'Y' || isStaff === 'true') ? 'Y' : 'N';
 
     const today = new Date();
     const accOpenDt = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, '0')}-${today.getDate().toString().padStart(2, '0')}`;

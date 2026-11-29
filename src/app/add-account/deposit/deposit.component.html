@@ -31,7 +31,7 @@
                         <nz-form-item nz-col nzSpan="24">
                             <nz-form-control>
                                 <nz-form-label nzRequired [nzNoColon]="true">Sub Account Type</nz-form-label>
-                                <nz-select [(ngModel)]="depositInfo.SCHEME_CODE" (ngModelChange)="changeCatagory()">
+                                <nz-select [(ngModel)]="depositInfo.SCHEME_CODE" (ngModelChange)="changeCategory()">
                                     <nz-option *ngFor="let scheme of schemes" [nzValue]="scheme.SMP_CODE"
                                         [nzLabel]="scheme.SMP_NAME"></nz-option>
                                 </nz-select>

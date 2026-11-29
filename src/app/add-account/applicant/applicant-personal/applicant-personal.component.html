@@ -732,7 +732,7 @@
                                         </nz-form-control>
                                     </nz-form-item>
                                     <nz-form-item nz-col nzSpan="24">
-                                        <nz-form-label nzNoColon>Proof of Permanent Address</nz-form-label>
+                                        <nz-form-label nzRequired nzNoColon>Proof of Permanent Address</nz-form-label>
                                         <nz-form-control>
                                             <nz-select nzShowSearch nzPlaceHolder="Select Proof of Address"
                                                 [(ngModel)]="personalInfo.PERMANENT_ADDRESS_PROOF"
@@ -744,7 +744,7 @@
                                         </nz-form-control>
                                     </nz-form-item>
                                     <nz-form-item nz-col nzSpan="24">
-                                        <nz-form-label nzNoColon>Address Proof Number</nz-form-label>
+                                        <nz-form-label nzRequired nzNoColon>Address Proof Number</nz-form-label>
                                         <nz-form-control [nzValidateStatus]="isAddressProofNumberInvalid() ? 'error' : ''" [nzErrorTip]="getAddressProofErrorTip()">
                                             <input nz-input name="ADDRESS_PROOF_NUMBER"
                                                 [(ngModel)]="personalInfo.PERMANENT_ADDRESS_PROOF_NUMBER"
@@ -887,7 +887,7 @@
                             </div>
                             <div nz-col nzSpan="12">
                                 <nz-form-item>
-                                    <nz-form-label [nzRequired]="true" [nzNoColon]="true">Source of Fund</nz-form-label>
+                                    <nz-form-label [nzRequired]="false" [nzNoColon]="true">Source of Fund</nz-form-label>
                                     <nz-form-control>
                                         <nz-select [(ngModel)]="personalInfo.SOURCE_OF_FUNDS"
                                             nzPlaceHolder="Select Source of Fund">

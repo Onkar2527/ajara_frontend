@@ -141,8 +141,8 @@
           Joint
         </span>
       </td>
-      <td>{{proposal.MOBILE_NO}}</td>
-      <td>{{proposal.EMAIL_ID}}</td>
+      <td>{{ getApplicantMobile(proposal) }}</td>
+      <td>{{ getApplicantEmail(proposal) }}</td>
       <td *ngIf="ROLE_ID == 3">
         <!-- branch name for cpc -->
         {{getBranchName(proposal.CREATED_BRANCH_ID)}}

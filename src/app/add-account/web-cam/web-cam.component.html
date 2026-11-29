@@ -4,7 +4,7 @@
       <nz-list-item *ngFor="let applicant of ApplicantData">
         <ng-container>
           <nz-list-item-meta [nzAvatar]="applicant.IMAGE_DATA"
-            [nzDescription]="applicant.FIRST_NAME+' '+applicant.MIDDLE_NAME+ ' ' +applicant.LAST_NAME">
+            [nzDescription]="getApplicantName(applicant)">
           </nz-list-item-meta>
           <ul nz-list-item-actions>
             <!-- <nz-list-item-action><a (click)="takePicture(applicant)"><span nz-icon nzType="camera"
