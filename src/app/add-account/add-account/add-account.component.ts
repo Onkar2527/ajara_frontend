@@ -213,7 +213,7 @@ export class AddAccountComponent implements OnInit, OnDestroy {
         this.AccountCreationStatus.emit(false);
 
         this.personalComp.basicInfo.TRACK_ID = 4;
-        let personal = this.personalComp.save();
+        let personal = this.personalComp.save(true);
         personal.subscribe({
           next: (res: any) => {
             if (res.code == 200) {
@@ -259,7 +259,7 @@ export class AddAccountComponent implements OnInit, OnDestroy {
 
     if (send_to_refill && isOk) {
       this.personalComp.basicInfo.TRACK_ID = 1;
-      let personal = this.personalComp.save();
+      let personal = this.personalComp.save(true);
       // this.personalComp.basicInfo.STATUS = 'D';
       personal.subscribe({
         next: (res) => {
@@ -327,7 +327,7 @@ export class AddAccountComponent implements OnInit, OnDestroy {
         this.AccountCreationStatus.emit(false);
 
         this.personalComp.basicInfo.TRACK_ID = 4;
-        let personal = this.personalComp.save();
+        let personal = this.personalComp.save(true);
         // this.personalComp.basicInfo.STATUS = 'V'; do not remove comment of this line.
         personal.subscribe({
           next: (res: any) => {
@@ -380,7 +380,7 @@ export class AddAccountComponent implements OnInit, OnDestroy {
     if (send_to_refill && isOk) {
       this.personalComp.basicInfo.TRACK_ID = 1;
 
-      let personal = this.personalComp.save();
+      let personal = this.personalComp.save(true);
       // this.personalComp.basicInfo.STATUS = 'D';
       personal.subscribe({
         next: (res) => {
@@ -409,7 +409,7 @@ export class AddAccountComponent implements OnInit, OnDestroy {
         next: (res) => {
           if (res['code'] == 200 && res['data'].length > 0) {
             // this.personalComp.basicInfo.VERIFIER_USER_ID = res.data[0].ID;
-            let personal = this.personalComp.save();
+            let personal = this.personalComp.save(true);
             personal.subscribe({
               next: (res) => {
                 if (res.code == 200) {
@@ -960,25 +960,29 @@ export class AddAccountComponent implements OnInit, OnDestroy {
     }
 
     if (isOk) {
+      const prevTrackId = this.personalComp.basicInfo.TRACK_ID;
       this.personalComp.basicInfo.TRACK_ID = 2;
       this.personalComp.basicInfo.FILLED_DATE_TIME = new Date().toString();
       this.api.getUser({ role_id: 2, branch_id: this.personalComp.basicInfo.CREATED_BRANCH_ID }).subscribe({
         next: (res) => {
           if (res.code == 200 && res.data.length > 0) {
             this.personalComp.basicInfo.CHACKER_USER_ID = res.data[0].ID;
-            this.saveRemark();
             let personal = this.personalComp.save();
             personal.subscribe({
-              next: (res) => {
-                if (res.code == 200) {
+              next: (saveRes) => {
+                if (saveRes.code == 200) {
+                  this.saveRemark();
                   this.message.success("Proposal has been sent to verify", '')
                   this.CloseDrawer.emit();
                 }
                 else {
-                  this.message.error("Something went wrong", '');
+                  this.personalComp.basicInfo.TRACK_ID = prevTrackId;
+                  if (saveRes.code != 300) {
+                    this.message.error("Something went wrong", '');
+                  }
                 }
               }, error: () => {
-
+                this.personalComp.basicInfo.TRACK_ID = prevTrackId;
               },
               complete: () => {
 
@@ -987,10 +991,12 @@ export class AddAccountComponent implements OnInit, OnDestroy {
 
           }
           else {
+            this.personalComp.basicInfo.TRACK_ID = prevTrackId;
             this.message.error("Something went wrong", '');
           }
         },
         error: () => {
+          this.personalComp.basicInfo.TRACK_ID = prevTrackId;
           this.message.error("Something went wrong", '');
         }
       })
