@@ -318,15 +318,18 @@ export class Aadhaar {
           }
           else {
             this.showPan = false;
+            this.pan_history.IS_VERIFIED = false;
             this.message.error('PAN Verification Failed', 'Entered Pan Number is not Valid');
             panverify.next(res);
           }
         },
         error: (err) => {
           this.showPan = false;
+          this.pan_history.IS_VERIFIED = false;
           console.log("PAN Error", err)
           // this.message.error('PAN Verification Failed', 'Please try again after sometimes');
-          this.OVD_ERROR(err.error.message);
+          const errMsg = err?.error?.message || err?.message || 'PAN Verification Failed';
+          this.OVD_ERROR(errMsg);
           panverify.error(err);
         }
       });

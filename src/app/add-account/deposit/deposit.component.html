@@ -161,7 +161,7 @@
                     <nz-form-item nz-col nzSpan="24">
 
                         <nz-form-label [nzNoColon]="true">Mode of payment</nz-form-label>
-                        <nz-radio-group [(ngModel)]="depositInfo.MODE_OF_PAYMENT">
+                        <nz-radio-group [(ngModel)]="depositInfo.MODE_OF_PAYMENT" (ngModelChange)="onModeOfPaymentChange()">
                             <label nz-radio [nzValue]="'C'">Cash</label>
                             <label nz-radio [nzValue]="'T'">Cheque</label>
                         </nz-radio-group>
@@ -172,12 +172,17 @@
                             <nz-form-item nz-col nzSpan="24">
 
                                 <nz-form-label [nzNoColon]="true" nzRequired>Account Number</nz-form-label>
-                                <nz-form-control>
+                                <nz-form-control [nzValidateStatus]="isTransferAccountNoInvalid() ? 'error' : ''"
+                                    [nzErrorTip]="getTransferAccountNoError()">
 
                                     <nz-input-group>
-                                        <input nz-input name="transAccount"
+                                        <input nz-input type="text" inputmode="numeric" maxlength="18" name="transAccount"
                                             [(ngModel)]="depositInfo.TRANSFER_ACCOUNT_NO"
-                                            placeholder="Enter Account number" />
+                                            (ngModelChange)="onDigitsStringChange($event, 'TRANSFER_ACCOUNT_NO', 18)"
+                                            (blur)="touchedChequeFields.TRANSFER_ACCOUNT_NO = true"
+                                            (keypress)="validateNumberOnly($event)"
+                                            (paste)="onPasteDigitsString($event, 'TRANSFER_ACCOUNT_NO', 18)"
+                                            placeholder="Enter Account number (9-18 digits)" />
                                     </nz-input-group>
 
                                 </nz-form-control>
@@ -218,11 +223,17 @@
                             <nz-form-item nz-col nzSpan="16">
 
                                 <nz-form-label [nzNoColon]="true" nzRequired>Cheque No.</nz-form-label>
-                                <nz-form-control>
+                                <nz-form-control [nzValidateStatus]="isChequeNoInvalid() ? 'error' : ''"
+                                    [nzErrorTip]="getChequeNoError()">
 
                                     <nz-input-group>
-                                        <input nz-input name="Cheque" [(ngModel)]="depositInfo.CHAQUE_NO"
-                                            placeholder="Cheque No." />
+                                        <input nz-input type="text" inputmode="numeric" maxlength="6" name="Cheque"
+                                            [(ngModel)]="depositInfo.CHAQUE_NO"
+                                            (ngModelChange)="onDigitsStringChange($event, 'CHAQUE_NO', 6)"
+                                            (blur)="touchedChequeFields.CHAQUE_NO = true"
+                                            (keypress)="validateNumberOnly($event)"
+                                            (paste)="onPasteDigitsString($event, 'CHAQUE_NO', 6)"
+                                            placeholder="Cheque No. (6 digits)" />
                                     </nz-input-group>
 
                                 </nz-form-control>

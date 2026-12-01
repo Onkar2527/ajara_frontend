@@ -44,22 +44,17 @@ export class ApplicantDetailsComponent implements OnInit {
   }
 
   convertToNumber() {
-    this.personalInfo.CURRENT_AREA = Number(this.personalInfo.CURRENT_AREA)
-    this.personalInfo.PERMANENT_AREA = Number(this.personalInfo.PERMANENT_AREA)
-    this.personalInfo.CURRENT_CITY = Number(this.personalInfo.CURRENT_CITY)
-    this.personalInfo.PERMANENT_CITY = Number(this.personalInfo.PERMANENT_CITY)
-    this.personalInfo.CURRENT_TALUKA = Number(this.personalInfo.CURRENT_TALUKA)
-    this.personalInfo.PERMANENT_TALUKA = Number(this.personalInfo.PERMANENT_TALUKA)
-    this.personalInfo.CURRENT_DISTRICT = Number(this.personalInfo.CURRENT_DISTRICT)
-    this.personalInfo.PERMANENT_DISTRICT = Number(this.personalInfo.PERMANENT_DISTRICT)
-    this.personalInfo.CURRENT_STATE = Number(this.personalInfo.CURRENT_STATE)
-    this.personalInfo.PERMANENT_STATE = Number(this.personalInfo.PERMANENT_STATE)
-
-    this.personalInfo.OFFICE_AREA = Number(this.personalInfo.OFFICE_AREA)
-    this.personalInfo.OFFICE_CITY = Number(this.personalInfo.OFFICE_CITY)
-    this.personalInfo.OFFICE_TALUKA = Number(this.personalInfo.OFFICE_TALUKA)
-    this.personalInfo.OFFICE_DISTRICT = Number(this.personalInfo.OFFICE_DISTRICT)
-    this.personalInfo.OFFICE_STATE = Number(this.personalInfo.OFFICE_STATE)
+    const addrKeys = [
+      'CURRENT_AREA', 'PERMANENT_AREA', 'CURRENT_CITY', 'PERMANENT_CITY',
+      'CURRENT_TALUKA', 'PERMANENT_TALUKA', 'CURRENT_DISTRICT', 'PERMANENT_DISTRICT',
+      'CURRENT_STATE', 'PERMANENT_STATE',
+      'OFFICE_AREA', 'OFFICE_CITY', 'OFFICE_TALUKA', 'OFFICE_DISTRICT', 'OFFICE_STATE'
+    ];
+    for (const key of addrKeys) {
+      const val = (this.personalInfo as any)[key];
+      const num = Number(val);
+      (this.personalInfo as any)[key] = (val !== undefined && val !== null && val !== '' && !isNaN(num) && num > 0) ? num : null;
+    }
   }
 
 

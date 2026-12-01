@@ -372,10 +372,34 @@ export class PersonalComponent implements OnInit {
           }
         }
 
+        // Wait for any pending frontend CBS address master resolution before building save payload
+        for (let i = 1; i <= this.basicInfo.NO_OF_APPLICANT; i++) {
+          const pendingAddr = this.basicInfo[`CBS_ADDR_PROMISE_${i}`];
+          if (pendingAddr && typeof pendingAddr.then === 'function') {
+            await pendingAddr;
+          }
+        }
+
         // If validations pass, construct the final applicants array and call API
         const applicantsData = [];
+        const kycImages: Record<number, any> = {};
+        const cbsApplicantMap: Record<number, any> = {};
+        const cbsIncomeMap: Record<number, string> = {};
         for (let i = 1; i <= this.basicInfo.NO_OF_APPLICANT; i++) {
+          const cbsExtra = this.basicInfo[`CBS_APPLICANT_DATA_${i}`];
+          if (cbsExtra && typeof cbsExtra === 'object' && Object.keys(cbsExtra).length > 0) {
+            cbsApplicantMap[i] = cbsExtra;
+          }
+          const cbsIncome = this.basicInfo[`CBS_ANNUAL_INCOME_${i}`];
+          if (cbsIncome) {
+            cbsIncomeMap[i] = String(cbsIncome);
+          }
+          const cbsKycImgs = this.basicInfo[`CBS_KYC_IMAGES_${i}`];
+          if (cbsKycImgs && typeof cbsKycImgs === 'object' && Object.keys(cbsKycImgs).length > 0) {
+            kycImages[i] = cbsKycImgs;
+          }
           const applicant = {
+            ...(cbsExtra && typeof cbsExtra === 'object' ? cbsExtra : {}),
             APPLICANT_NO: i,
             FIRST_NAME:
               this.basicInfo[
@@ -409,7 +433,12 @@ export class PersonalComponent implements OnInit {
           applicantsData.push(applicant);
         }
 
-        const dataToSend = { ...this.basicInfo, applicants: applicantsData };
+        const dataToSend: any = { ...this.basicInfo, applicants: applicantsData };
+        for (let i = 1; i <= 4; i++) {
+          delete dataToSend[`CBS_KYC_IMAGES_${i}`];
+          delete dataToSend[`CBS_ANNUAL_INCOME_${i}`];
+          delete dataToSend[`CBS_ADDR_PROMISE_${i}`];
+        }
 
         if (!skipValidation && dataToSend.IS_OLD_CUSTOMER_1 && !dataToSend.CUSTOMER_ID_1) {
           this.message.error('Applicant 1 Customer ID is Mandatory', '');
@@ -431,33 +460,54 @@ export class PersonalComponent implements OnInit {
           : this.api.addBasic(dataToSend);
 
         apiCall.subscribe({
-          next: (res) => {
+          next: async (res) => {
             if (res.code == 200) {
+              const savedApplicantId = Number(res['APPLICANT_ID'] || dataToSend.ID || this.APPLICANT_ID || 0);
+              if (!dataToSend.ID && res['APPLICANT_ID']) {
+                this.APPLICANT_ID = res['APPLICANT_ID'];
+              }
+              if (savedApplicantId > 0) {
+                const syncTasks: Promise<void>[] = [];
+                for (let i = 1; i <= this.basicInfo.NO_OF_APPLICANT; i++) {
+                  if (cbsApplicantMap[i] || cbsIncomeMap[i]) {
+                    syncTasks.push(
+                      this.api.syncCbsApplicantDetails(savedApplicantId, i, cbsApplicantMap[i], cbsIncomeMap[i])
+                    );
+                  }
+                  if (kycImages[i]) {
+                    syncTasks.push(
+                      this.api.syncCbsKycDocuments(savedApplicantId, i, kycImages[i])
+                    );
+                  }
+                }
+                if (syncTasks.length > 0) {
+                  await Promise.all(syncTasks);
+                }
+              }
+              for (let i = 1; i <= 4; i++) {
+                delete this.basicInfo[`CBS_KYC_IMAGES_${i}`];
+                delete this.basicInfo[`CBS_ANNUAL_INCOME_${i}`];
+              }
               this.message.success(
                 `Personal Information ${dataToSend.ID ? 'updated' : 'added'
                 } successfully!`,
                 ''
               );
-              if (!dataToSend.ID) {
-                this.APPLICANT_ID = res['APPLICANT_ID'];
-              }
               this.getBasicInfo();
               personal.next(res);
+              personal.complete();
             } else {
               this.message.error(
                 `Failed to ${dataToSend.ID ? 'update' : 'add'} personal info`,
                 ''
               );
               personal.next(res);
+              personal.complete();
             }
           },
           error: (err) => {
             this.message.error('Internal Server Error!', err);
             personal.error('err');
-          },
-          complete: () => {
-            console.info('Add Personal Info Request Completed!');
-            personal.complete();
           },
         });
       } catch (err) {

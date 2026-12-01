@@ -13,6 +13,7 @@ import { TOKENS } from '../../environments/tokens';
 import {
   Observable,
   ObservableInput,
+  lastValueFrom,
   from,
   observable,
   of,
@@ -279,17 +280,17 @@ export class ApiService implements HttpInterceptor {
   }
 
   updateAplicant(data2: PersonalInfo): Observable<any> {
-    let data = Object.assign({}, data2);
-    data.CURRENT_AREA = data.CURRENT_AREA.toString();
-    data.PERMANENT_AREA = data.PERMANENT_AREA.toString();
-    data.CURRENT_CITY = data.CURRENT_CITY.toString();
-    data.PERMANENT_CITY = data.PERMANENT_CITY.toString();
-    data.CURRENT_TALUKA = data.CURRENT_TALUKA.toString();
-    data.PERMANENT_TALUKA = data.PERMANENT_TALUKA.toString();
-    data.CURRENT_DISTRICT = data.CURRENT_DISTRICT.toString();
-    data.PERMANENT_DISTRICT = data.PERMANENT_DISTRICT.toString();
-    data.CURRENT_STATE = data.CURRENT_STATE.toString();
-    data.PERMANENT_STATE = data.PERMANENT_STATE.toString();
+    let data: any = Object.assign({}, data2);
+    data.CURRENT_AREA = (data.CURRENT_AREA ?? '').toString();
+    data.PERMANENT_AREA = (data.PERMANENT_AREA ?? '').toString();
+    data.CURRENT_CITY = (data.CURRENT_CITY ?? '').toString();
+    data.PERMANENT_CITY = (data.PERMANENT_CITY ?? '').toString();
+    data.CURRENT_TALUKA = (data.CURRENT_TALUKA ?? '').toString();
+    data.PERMANENT_TALUKA = (data.PERMANENT_TALUKA ?? '').toString();
+    data.CURRENT_DISTRICT = (data.CURRENT_DISTRICT ?? '').toString();
+    data.PERMANENT_DISTRICT = (data.PERMANENT_DISTRICT ?? '').toString();
+    data.CURRENT_STATE = (data.CURRENT_STATE ?? '').toString();
+    data.PERMANENT_STATE = (data.PERMANENT_STATE ?? '').toString();
     return this.httpClient.post(
       this.baseUrl + 'personalInformation/update',
       data,
@@ -726,6 +727,269 @@ export class ApiService implements HttpInterceptor {
       data,
       this.optionMain
     );
+  }
+
+  private cleanMasterCode(val: any): string {
+    if (val === undefined || val === null) return '';
+    const str = String(val).trim();
+    if (!str || str.toLowerCase() === 'null' || str.toLowerCase() === 'undefined') return '';
+    return str.replace(/'/g, "''");
+  }
+
+  private async queryMasterPrimaryId(masterCode: number, clauses: string[]): Promise<number | null> {
+    if (clauses.length === 0) return null;
+    try {
+      const filter = ` AND ${clauses.join(' AND ')} LIMIT 1`;
+      const res: any = await lastValueFrom(this.getMasters(masterCode, filter));
+      if (res?.code == 200 && Array.isArray(res.data) && res.data.length > 0) {
+        const id = Number(res.data[0].ID);
+        return !isNaN(id) && id > 0 ? id : null;
+      }
+    } catch (err) {
+      console.error(`Error querying master ${masterCode}:`, err);
+    }
+    return null;
+  }
+
+  async resolveCbsAddresses(rawAddresses: any): Promise<Record<string, any>> {
+    const rawList = Array.isArray(rawAddresses)
+      ? rawAddresses
+      : rawAddresses && typeof rawAddresses === 'object'
+        ? [rawAddresses]
+        : [];
+    if (rawList.length === 0) return {};
+
+    const resolvedByType: Record<string, any> = {};
+    for (const addr of rawList) {
+      if (!addr || typeof addr !== 'object') continue;
+      const typeKey = this.cleanMasterCode(addr.ADDRESSTYPE).toUpperCase() || 'P';
+      if (resolvedByType[typeKey]) continue;
+
+      const stateCode = this.cleanMasterCode(addr.STATEID);
+      const distCode = this.cleanMasterCode(addr.DISTRICTID);
+      const talukaCode = this.cleanMasterCode(addr.TALUKAID);
+      const cityCode = this.cleanMasterCode(addr.CITYID);
+      const areaCode = this.cleanMasterCode(addr.AREAID);
+      const pincode = this.cleanMasterCode(addr.PINCODE);
+
+      const stateId = stateCode
+        ? await this.queryMasterPrimaryId(13, [`TRIM(STATEID) = '${stateCode}'`])
+        : null;
+      const districtId = stateCode && distCode
+        ? await this.queryMasterPrimaryId(14, [`TRIM(STATEID) = '${stateCode}'`, `TRIM(DISTRICTID) = '${distCode}'`])
+        : null;
+      const talukaId = stateCode && distCode && talukaCode
+        ? await this.queryMasterPrimaryId(15, [`TRIM(STATEID) = '${stateCode}'`, `TRIM(DISTRICTID) = '${distCode}'`, `TRIM(TALUKAID) = '${talukaCode}'`])
+        : null;
+
+      let cityId = stateCode && distCode && talukaCode && cityCode
+        ? await this.queryMasterPrimaryId(16, [`TRIM(STATEID) = '${stateCode}'`, `TRIM(DISTRICTID) = '${distCode}'`, `TRIM(TALUKAID) = '${talukaCode}'`, `TRIM(CITYID) = '${cityCode}'`])
+        : null;
+      if (!cityId && stateCode && distCode && cityCode) {
+        cityId = await this.queryMasterPrimaryId(16, [`TRIM(STATEID) = '${stateCode}'`, `TRIM(DISTRICTID) = '${distCode}'`, `TRIM(CITYID) = '${cityCode}'`]);
+      }
+
+      let areaId = stateCode && distCode && talukaCode && cityCode && areaCode
+        ? await this.queryMasterPrimaryId(17, [`TRIM(STATEID) = '${stateCode}'`, `TRIM(DISTRICTID) = '${distCode}'`, `TRIM(TALUKAID) = '${talukaCode}'`, `TRIM(CITYID) = '${cityCode}'`, `TRIM(AREAID) = '${areaCode}'`])
+        : null;
+      if (!areaId && stateCode && distCode && pincode && areaCode) {
+        areaId = await this.queryMasterPrimaryId(17, [`TRIM(STATEID) = '${stateCode}'`, `TRIM(DISTRICTID) = '${distCode}'`, `TRIM(AREA_PINCODE) = '${pincode}'`, `TRIM(AREAID) = '${areaCode}'`]);
+      }
+      if (!areaId && stateCode && distCode && cityCode && areaCode) {
+        areaId = await this.queryMasterPrimaryId(17, [`TRIM(STATEID) = '${stateCode}'`, `TRIM(DISTRICTID) = '${distCode}'`, `TRIM(CITYID) = '${cityCode}'`, `TRIM(AREAID) = '${areaCode}'`]);
+      }
+
+      const addrParts: string[] = [];
+      for (const p of [addr.FLATPLOTNO, addr.FLOORNO, addr.APARTMENTBUILDING, addr.STREETNAME]) {
+        const v = this.cleanMasterCode(p);
+        if (v && !addrParts.includes(v)) addrParts.push(v);
+      }
+      const line1 = this.cleanMasterCode(addr.ADDRESSLINE1);
+      const landmarkRaw = this.cleanMasterCode(addr.LANDMARK);
+      let addressLine = addrParts.join(', ');
+      if (!addressLine && line1) addressLine = line1;
+
+      const landmarkParts: string[] = [];
+      if (line1 && line1 !== addressLine) landmarkParts.push(line1);
+      if (landmarkRaw && !landmarkParts.includes(landmarkRaw)) landmarkParts.push(landmarkRaw);
+
+      resolvedByType[typeKey] = {
+        STATE: stateId,
+        DISTRICT: districtId,
+        TALUKA: talukaId,
+        CITY: cityId,
+        AREA: areaId,
+        PINCODE: pincode,
+        ADDRESS: addressLine,
+        LANDMARK: landmarkParts.join(', '),
+      };
+    }
+
+    const out: Record<string, any> = {};
+    const perm = resolvedByType['P'] || {};
+    const curr = resolvedByType['C'] || resolvedByType['R'] || resolvedByType['P'] || {};
+    const off = resolvedByType['O'] || {};
+
+    for (const [prefix, src] of [['PERMANENT', perm], ['CURRENT', curr], ['OFFICE', off]] as Array<[string, any]>) {
+      for (const level of ['STATE', 'DISTRICT', 'TALUKA', 'CITY', 'AREA']) {
+        if (src[level] && Number(src[level]) > 0) {
+          out[`${prefix}_${level}`] = Number(src[level]);
+        }
+      }
+      for (const txt of ['PINCODE', 'ADDRESS', 'LANDMARK']) {
+        if (src[txt]) {
+          out[`${prefix}_${txt}`] = src[txt];
+        }
+      }
+    }
+    return out;
+  }
+
+  async syncCbsApplicantDetails(
+    applicantId: number,
+    applicantNo: number,
+    cbsPersonalData: any,
+    annualIncome?: string
+  ): Promise<void> {
+    if (!applicantId || !applicantNo) return;
+
+    const tasks: Promise<any>[] = [];
+
+    if (cbsPersonalData && typeof cbsPersonalData === 'object' && Object.keys(cbsPersonalData).length > 0) {
+      tasks.push((async () => {
+        try {
+          const res: any = await lastValueFrom(this.getAllAplicant(applicantId));
+          const list: any[] = Array.isArray(res?.data) ? res.data : [];
+          const existing = list.find((item) => Number(item.APPLICANT_NO) === Number(applicantNo));
+          if (!existing || !existing.ID) return;
+
+          const merged: any = { ...existing };
+          const stringCodeFields = new Set([
+            'PROFESSION', 'RISK_CATEGORY', 'SPECIAL_CATEGORY', 'RELIGION', 'CASTE',
+            'ID_PROOF', 'PERMANENT_ADDRESS_PROOF', 'FATHER_TITLE', 'MOTHER_TITLE',
+            'MARITAL_STATUS', 'FATHER_OR_SPOUSE',
+          ]);
+
+          for (const key of Object.keys(cbsPersonalData)) {
+            const val = cbsPersonalData[key];
+            if (val !== undefined && val !== null && val !== '') {
+              merged[key] = stringCodeFields.has(key) ? String(val).trim() : val;
+            }
+          }
+
+          await lastValueFrom(this.updateAplicant(merged));
+        } catch (err) {
+          console.error(`Error syncing CBS personal info for applicant ${applicantNo}:`, err);
+        }
+      })());
+    }
+
+    const cleanIncome = annualIncome ? String(annualIncome).replace(/[^0-9]/g, '') : '';
+    if (cleanIncome) {
+      tasks.push((async () => {
+        try {
+          const finRes: any = await lastValueFrom(this.getFinancial(applicantId, applicantNo));
+          const finList: any[] = Array.isArray(finRes?.data) ? finRes.data : [];
+          if (finList.length > 0 && finList[0].ID) {
+            await lastValueFrom(
+              this.updateFinancial({
+                ...finList[0],
+                APPLICANT_ID: applicantId,
+                APPLICANT_NO: applicantNo,
+                INCOME: cleanIncome,
+              } as Financial)
+            );
+          } else {
+            await lastValueFrom(
+              this.createFinancial({
+                APPLICANT_ID: applicantId,
+                APPLICANT_NO: applicantNo,
+                INCOME: cleanIncome,
+              } as Financial)
+            );
+          }
+        } catch (err) {
+          console.error(`Error syncing CBS annual income for applicant ${applicantNo}:`, err);
+        }
+      })());
+    }
+
+    if (tasks.length > 0) {
+      await Promise.all(tasks);
+    }
+  }
+
+  async syncCbsKycDocuments(applicantId: number, applicantNo: number, kycImages: any): Promise<void> {
+    if (!applicantId || !applicantNo || !kycImages || typeof kycImages !== 'object') {
+      return;
+    }
+
+    const targets: Array<{ matchNames: string[]; dataUrl: string }> = [];
+    if (kycImages.PHOTO) {
+      targets.push({ matchNames: ['applicant photo'], dataUrl: kycImages.PHOTO });
+    }
+    if (kycImages.ID_PROOF_IMAGE) {
+      targets.push({ matchNames: ['applicant id proof'], dataUrl: kycImages.ID_PROOF_IMAGE });
+    }
+    if (kycImages.ADDRESS_PROOF_IMAGE) {
+      targets.push({ matchNames: ['applicant address proof'], dataUrl: kycImages.ADDRESS_PROOF_IMAGE });
+    }
+    const signDataUrl = kycImages.SIGN_IMAGE || kycImages.SIGNATURE_IMAGE;
+    if (signDataUrl) {
+      targets.push({ matchNames: ['signature', 'sign', 'applicant signature'], dataUrl: signDataUrl });
+    }
+    if (targets.length === 0) {
+      return;
+    }
+
+    try {
+      const docsRes: any = await lastValueFrom(this.getDocument(applicantId, applicantNo));
+      const docs: Documents[] = Array.isArray(docsRes?.data) ? docsRes.data : [];
+      const uploadCalls: Promise<any>[] = [];
+
+      for (const target of targets) {
+        const matchedDoc = docs.find((d) =>
+          target.matchNames.includes(String(d.DOCUMENT_NAME || '').trim().toLowerCase())
+        );
+        if (matchedDoc && matchedDoc.ID) {
+          const mimeType = String(target.dataUrl).toLowerCase().startsWith('data:image/png')
+            ? 'image/png'
+            : 'image/jpeg';
+          const payload: Documents = {
+            ...matchedDoc,
+            APPLICANT_ID: applicantId,
+            APPLICANT_NO: applicantNo,
+            FILE_TYPE: mimeType,
+            IMAGE_DATA: target.dataUrl,
+            IS_APPROVED_CHECKER: false,
+            IS_APPROVED_VERIFIER: false,
+          };
+          uploadCalls.push(
+            lastValueFrom(this.updateDocument(payload)).catch((err) =>
+              console.error(`Failed to upload CBS KYC doc (${matchedDoc.DOCUMENT_NAME}):`, err)
+            )
+          );
+        }
+      }
+
+      if (kycImages.PHOTO) {
+        uploadCalls.push(
+          lastValueFrom(
+            this.postImageFile({
+              APPLICANT_ID: applicantId,
+              APPLICANT_NO: applicantNo,
+              IMAGE_DATA: kycImages.PHOTO,
+            } as ImageData)
+          ).catch((err) => console.error('Failed to upload CBS applicant photo:', err))
+        );
+      }
+
+      if (uploadCalls.length > 0) {
+        await Promise.all(uploadCalls);
+      }
+    } catch (err) {
+      console.error('Error syncing CBS KYC documents:', err);
+    }
   }
 
   updateSingleDocument(data: Documents) {

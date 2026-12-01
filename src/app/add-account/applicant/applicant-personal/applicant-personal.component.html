@@ -363,9 +363,10 @@
                                         Disability</nz-form-label>
                                     <nz-form-control>
                                         <nz-select [(ngModel)]="personalInfo.TYPE_OF_DISABILITY"
+                                            [compareWith]="compareDisabilityValue"
                                             nzPlaceHolder="Select Disability Type">
                                             <nz-option *ngFor="let option of MASTERS[14]?.data"
-                                                [nzValue]="option.CODE || option.ID || option.NAME"
+                                                [nzValue]="getDisabilityOptionValue(option)"
                                                 [nzLabel]="option.TYPEOFIMPAIRMENT || option.NAME || option.DESCRIPTION"></nz-option>
                                         </nz-select>
                                     </nz-form-control>

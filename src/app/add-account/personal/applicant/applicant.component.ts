@@ -195,8 +195,9 @@ export class ApplicantComponent implements OnInit {
   }
 
   getAdhaarHistory() {
-    let aadhaar_no = this.basicInfo['AADHAAR_NO_' + this.applicantNo];
-    if (!aadhaar_no) return;
+    const rawAadhaar = this.basicInfo['AADHAAR_NO_' + this.applicantNo];
+    const aadhaar_no = rawAadhaar !== undefined && rawAadhaar !== null ? String(rawAadhaar).trim() : '';
+    if (!aadhaar_no || !/^\d{12}$/.test(aadhaar_no)) return;
 
     this.api.getAadhaarData(this.applicantNo, aadhaar_no).subscribe({
       next: (res) => {
@@ -254,6 +255,9 @@ export class ApplicantComponent implements OnInit {
 
   savePanData() {
     this.aadhaarVerify.pan_history.APPLICANT_NO = this.applicantNo;
+    if (this.basicInfo?.ID) {
+      this.aadhaarVerify.pan_history.APPLICANT_ID = this.basicInfo.ID;
+    }
     this.savePAN(this.aadhaarVerify.pan_history);
   }
 
@@ -572,7 +576,7 @@ export class ApplicantComponent implements OnInit {
       if (typeof searchData === 'string') {
         try {
           searchData = JSON.parse(searchData);
-        } catch (e) {}
+        } catch (e) { }
       }
 
       if (Array.isArray(searchData)) {
@@ -598,7 +602,17 @@ export class ApplicantComponent implements OnInit {
 
       if (searchData && typeof searchData === 'object') {
         const originalCustomer = res?.original_data?.['Customer Details'] || {};
-        const mergedData = Object.assign({}, originalCustomer, searchData);
+        const originalKyc = res?.original_data?.['KYC Details'] || {};
+        const mergedData = Object.assign({}, originalCustomer, originalKyc, searchData);
+        if (res?.original_data?.['Address Details']) {
+          mergedData._RAW_ADDRESSES = res.original_data['Address Details'];
+        }
+        if (res?.original_data?.SIGN_IMAGE && !mergedData.SIGN_IMAGE) {
+          mergedData.SIGN_IMAGE = res.original_data.SIGN_IMAGE;
+        }
+        if (res?.original_data?.PHOTO_IMAGE && !mergedData.PHOTO_IMAGE) {
+          mergedData.PHOTO_IMAGE = res.original_data.PHOTO_IMAGE;
+        }
 
         const custId = (
           mergedData.CUSTOMERID ||
@@ -715,6 +729,51 @@ export class ApplicantComponent implements OnInit {
     return true;
   }
 
+  private normalizeTitle(rawTitle: any): string {
+    const clean = (rawTitle || '').toString().trim();
+    if (!clean) return '';
+    const titles = this.MASTERS?.[0]?.data;
+    if (Array.isArray(titles) && titles.length > 0) {
+      const cleanUpperNoDot = clean.replace(/\.+$/, '').toUpperCase();
+      const match = titles.find((t: any) =>
+        String(t.TITLEID || '').trim() === clean ||
+        String(t.TITLEDESC || '').trim().toUpperCase() === clean.toUpperCase() ||
+        String(t.TITLEDESC || '').replace(/\.+$/, '').trim().toUpperCase() === cleanUpperNoDot
+      );
+      if (match && match.TITLEDESC) {
+        return match.TITLEDESC;
+      }
+    }
+    const upperNoDot = clean.replace(/\.+$/, '').toUpperCase();
+    if (upperNoDot === 'SHRIMTI' || upperNoDot === 'SHRIMATI') {
+      const titlesList = Array.isArray(this.MASTERS?.[0]?.data) ? this.MASTERS[0].data : [];
+      const smtMatch = titlesList.find((t: any) => ['SMT.', 'SMT', 'MRS.', 'MRS'].includes(String(t.TITLEDESC || '').trim().toUpperCase()));
+      return smtMatch?.TITLEDESC || 'MRS.';
+    }
+    if (['MR', 'MRS', 'MS', 'SMT', 'SHRI', 'KUM', 'COL'].includes(upperNoDot)) {
+      return `${upperNoDot}.`;
+    }
+    return clean;
+  }
+
+  private normalizeCbsImage(raw: any): string {
+    const val = this.cleanSearchVal(raw);
+    if (!val || val.length < 32) return '';
+    if (/^data:image\/[a-zA-Z0-9+.-]+;base64,/i.test(val)) {
+      return val;
+    }
+    const cleaned = val.replace(/\s+/g, '');
+    const mime = cleaned.startsWith('iVBOR') ? 'image/png' : 'image/jpeg';
+    return `data:${mime};base64,${cleaned}`;
+  }
+
+  private cleanSearchVal(val: any): string {
+    if (val === undefined || val === null) return '';
+    const s = String(val).trim();
+    if (!s || s.toLowerCase() === 'null' || s.toLowerCase() === 'undefined') return '';
+    return s;
+  }
+
   private populateFieldsFromSearch(data: any) {
     const custId = data.CUSTOMERID || data.CUSTOMER_ID || data.CUST_ID || data.customerId || data.CUSTID || this.basicInfo['CUSTOMER_ID_' + this.applicantNo];
     this.basicInfo['CUSTOMER_ID_' + this.applicantNo] = custId;
@@ -757,10 +816,10 @@ export class ApplicantComponent implements OnInit {
       this.basicInfo['GENDER_' + this.applicantNo] = gender;
     }
 
-    // Title / Salutation / Customer Type
+    // Title / Salutation / Customer Type (normalized to title_master TITLEDESC)
     const title = data.TITLE || data.TITLEDESC || data.SALUTATION || data.CUSTOMER_TYPE;
     if (title) {
-      this.basicInfo['CUSTOMER_TYPE_' + this.applicantNo] = title;
+      this.basicInfo['CUSTOMER_TYPE_' + this.applicantNo] = this.normalizeTitle(title);
     }
 
     // First Name
@@ -798,6 +857,162 @@ export class ApplicantComponent implements OnInit {
     if (dob) {
       this.basicInfo['DOB_' + this.applicantNo] = this.convertDate(dob);
       this.calculateAge();
+    } else if (this.applicantNo === 1 && String(data.MINOR || '').toUpperCase() === 'Y') {
+      this.basicInfo.IS_MINOR = true;
+    }
+
+    // Issued Document Authority & Place of Issue (if provided by CBS)
+    const docAuthority = this.cleanSearchVal(data.DOCUMENTS_AUTHORITY || data.IDDOCISSUAUTH);
+    if (docAuthority) {
+      this.basicInfo[this.applicantNo === 1 ? 'DOCUMENTS_AUTHORITY' : 'DOCUMENTS_AUTHORITY_' + this.applicantNo] = docAuthority;
+    }
+    const docPlace = this.cleanSearchVal(data.DOCUMENTS_ISSUE_PLACE || data.ISSUIDDOCPLACE);
+    if (docPlace) {
+      this.basicInfo[this.applicantNo === 1 ? 'DOCUMENTS_ISSUE_PLACE' : 'DOCUMENTS_ISSUE_PLACE_' + this.applicantNo] = docPlace;
+    }
+
+    // ID Proof & Address Proof (sync PAN / Driving License / Voter ID into Tab 1 too)
+    // Live id_proof_master: '1'=VOTER, '2'=AADHAR, '4'=DL, '5'=PAN, '6'=PASSPORT
+    const idProof = this.cleanSearchVal(data.ID_PROOF || data.IDTPROOFID || data.KCD_IDPROOF);
+    const idProofNo = this.cleanSearchVal(data.ID_PROOF_NUMBER || data.IDTPROOFIDNO || data.KCD_IDIDNO).toUpperCase();
+    if ((idProof === '4' || idProof === '3') && idProofNo && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(idProofNo)) {
+      this.basicInfo['LICENSE_NO_' + this.applicantNo] = idProofNo;
+      this.aadhaarVerify.license_history.LICENSE_NUMBER = idProofNo;
+    } else if ((idProof === '1' || idProof === '7') && idProofNo && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(idProofNo)) {
+      this.basicInfo['VOTER_ID_' + this.applicantNo] = idProofNo;
+      this.aadhaarVerify.voter_history.EPIC_NO = idProofNo;
+    } else if ((idProof === '5' || (idProof === '2' && /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(idProofNo))) && idProofNo && !pan) {
+      const panKey = 'PAN_NUMBER' + (this.applicantNo > 1 ? this.applicantNo : '');
+      this.basicInfo[panKey] = idProofNo;
+      this.aadhaarVerify.pan_history.PAN_NUMBER = idProofNo;
+    }
+
+    // Collect Personal Information & Address fields (master primary IDs) for applicants_personal_details sync
+    const cbsExtra: any = {};
+    const email = this.cleanSearchVal(data.EMAIL_ID || data.REG_EMAILID || data.EMAILID || data.EMAIL).toLowerCase();
+    if (email) cbsExtra.EMAIL_ID = email;
+
+    const profession = this.cleanSearchVal(data.OCCUPATION || data.OCCUPATIONID);
+    if (profession) cbsExtra.PROFESSION = profession;
+
+    const riskCat = this.cleanSearchVal(data.RISKCAT || data.RISK_CATEGORY);
+    if (riskCat) cbsExtra.RISK_CATEGORY = riskCat;
+
+    const specialCat = this.cleanSearchVal(data.SPECIAL_CATEGORY || data.SPECIALCAT);
+    if (specialCat) cbsExtra.SPECIAL_CATEGORY = specialCat;
+
+    const religion = this.cleanSearchVal(data.RELIGION);
+    if (religion) cbsExtra.RELIGION = religion;
+
+    const caste = this.cleanSearchVal(data.CASTE);
+    if (caste) cbsExtra.CASTE = caste;
+
+    const marital = this.cleanSearchVal(data.MARITAL_STATUS || data.MARITALSTATUS).toUpperCase();
+    if (marital === 'M' || marital === 'U') cbsExtra.MARITAL_STATUS = marital;
+
+    const fatherOrSpouse = this.cleanSearchVal(data.FATHER_OR_SPOUSE || data.FATHERSPOUSE).toUpperCase();
+    if (fatherOrSpouse === 'F' || fatherOrSpouse === 'S') cbsExtra.FATHER_OR_SPOUSE = fatherOrSpouse;
+
+    const fFirst = this.cleanSearchVal(data.F_OR_H_FIRST_NAME || data.FATHERFNM);
+    if (fFirst) cbsExtra.F_OR_H_FIRST_NAME = fFirst;
+    const fMiddle = this.cleanSearchVal(data.F_OR_H_MIDDLE_NAME || data.FATHERMNM);
+    if (fMiddle) cbsExtra.F_OR_H_MIDDLE_NAME = fMiddle;
+    const fLast = this.cleanSearchVal(data.F_OR_H_LAST_NAME || data.FATHERLNM);
+    if (fLast) cbsExtra.F_OR_H_LAST_NAME = fLast;
+    const fTitle = this.cleanSearchVal(data.FATHER_TITLE || data.FATHERTITLE);
+    if (fTitle) cbsExtra.FATHER_TITLE = this.normalizeTitle(fTitle);
+
+    const mFirst = this.cleanSearchVal(data.MOTHERS_NAME || data.MOTHERFNAME);
+    if (mFirst) cbsExtra.MOTHERS_NAME = mFirst;
+    const mMiddle = this.cleanSearchVal(data.MOTHERS_MIDDLE_NAME || data.MOTHERMNAME);
+    if (mMiddle) cbsExtra.MOTHERS_MIDDLE_NAME = mMiddle;
+    const mLast = this.cleanSearchVal(data.MOTHERS_LAST_NAME || data.MOTHERLNAME);
+    if (mLast) cbsExtra.MOTHERS_LAST_NAME = mLast;
+    const mTitle = this.cleanSearchVal(data.MOTHER_TITLE || data.MOTHERTITLE);
+    if (mTitle) cbsExtra.MOTHER_TITLE = this.normalizeTitle(mTitle);
+
+    if (idProof) cbsExtra.ID_PROOF = idProof;
+    if (idProofNo) cbsExtra.ID_PROOF_NUMBER = idProofNo;
+
+    const addrProof = this.cleanSearchVal(data.ADDRESS_PROOF || data.PROOFDETAILSID || data.KCD_ADDPROFF);
+    if (addrProof) cbsExtra.PERMANENT_ADDRESS_PROOF = addrProof;
+    const addrProofNo = this.cleanSearchVal(data.ADDRESS_PROOF_NUMBER || data.ADDPROOFIDNO || data.KCD_ADDIDNO);
+    if (addrProofNo) cbsExtra.PERMANENT_ADDRESS_PROOF_NUMBER = addrProofNo;
+
+    // Addresses (already resolved to local master table primary IDs by backend)
+    for (const prefix of ['PERMANENT', 'CURRENT', 'OFFICE']) {
+      for (const level of ['STATE', 'DISTRICT', 'TALUKA', 'CITY', 'AREA']) {
+        const val = data[`${prefix}_${level}`];
+        if (val !== undefined && val !== null && Number(val) > 0) {
+          cbsExtra[`${prefix}_${level}`] = Number(val);
+        }
+      }
+      for (const txtField of ['PINCODE', 'ADDRESS', 'LANDMARK']) {
+        const val = this.cleanSearchVal(data[`${prefix}_${txtField}`]);
+        if (val) {
+          cbsExtra[`${prefix}_${txtField}`] = val;
+        }
+      }
+    }
+
+    if (Object.keys(cbsExtra).length > 0) {
+      this.basicInfo['CBS_APPLICANT_DATA_' + this.applicantNo] = cbsExtra;
+    }
+
+    const annualIncomeRaw = this.cleanSearchVal(data.ANNUAL_INCOME || data.ANNUALINCOME);
+    const annualIncome = annualIncomeRaw ? annualIncomeRaw.replace(/[^0-9]/g, '') : '';
+    if (annualIncome) {
+      this.basicInfo['CBS_ANNUAL_INCOME_' + this.applicantNo] = annualIncome;
+    } else {
+      delete this.basicInfo['CBS_ANNUAL_INCOME_' + this.applicantNo];
+    }
+
+    // CBS KYC Images (Photo, ID Proof, Address Proof, Signature)
+    const rawKycImgs = data.KYC_IMAGES || {};
+    const kycImages: any = {};
+    const photoImg = this.normalizeCbsImage(rawKycImgs.PHOTO || data.KCD_PHOTO || data.PHOTO_IMAGE);
+    const idDocImg = this.normalizeCbsImage(rawKycImgs.ID_PROOF_IMAGE || data.KCD_IDDOCIMAGE);
+    const addDocImg = this.normalizeCbsImage(rawKycImgs.ADDRESS_PROOF_IMAGE || data.KCD_ADDDOCIMAGE);
+    const signImg = this.normalizeCbsImage(rawKycImgs.SIGN_IMAGE || rawKycImgs.SIGNATURE_IMAGE || data.SIGN_IMAGE || data.KCD_SIGN || data.KCD_SIGNIMAGE || data.SIGNATURE_IMAGE);
+    if (photoImg) kycImages.PHOTO = photoImg;
+    if (idDocImg) kycImages.ID_PROOF_IMAGE = idDocImg;
+    if (addDocImg) kycImages.ADDRESS_PROOF_IMAGE = addDocImg;
+    if (signImg) {
+      kycImages.SIGN_IMAGE = signImg;
+      kycImages.SIGNATURE_IMAGE = signImg;
+    }
+
+    if (Object.keys(kycImages).length > 0) {
+      this.basicInfo['CBS_KYC_IMAGES_' + this.applicantNo] = kycImages;
+    } else {
+      delete this.basicInfo['CBS_KYC_IMAGES_' + this.applicantNo];
+    }
+
+    const existingProposalId = Number(this.basicInfo?.ID || this.APPLICANT_ID || 0);
+    const hasBackendResolvedAddr =
+      Number(cbsExtra.PERMANENT_STATE) > 0 ||
+      Number(cbsExtra.CURRENT_STATE) > 0 ||
+      Number(cbsExtra.OFFICE_STATE) > 0;
+
+    if (!hasBackendResolvedAddr && data._RAW_ADDRESSES) {
+      const addrPromise = this.api.resolveCbsAddresses(data._RAW_ADDRESSES).then((resolvedAddr) => {
+        if (resolvedAddr && Object.keys(resolvedAddr).length > 0) {
+          Object.assign(cbsExtra, resolvedAddr);
+          this.basicInfo['CBS_APPLICANT_DATA_' + this.applicantNo] = cbsExtra;
+        }
+        delete this.basicInfo['CBS_ADDR_PROMISE_' + this.applicantNo];
+        if (existingProposalId > 0 && (Object.keys(cbsExtra).length > 0 || annualIncome)) {
+          return this.api.syncCbsApplicantDetails(existingProposalId, this.applicantNo, cbsExtra, annualIncome);
+        }
+        return Promise.resolve();
+      });
+      this.basicInfo['CBS_ADDR_PROMISE_' + this.applicantNo] = addrPromise;
+    } else if (existingProposalId > 0 && (Object.keys(cbsExtra).length > 0 || annualIncome)) {
+      this.api.syncCbsApplicantDetails(existingProposalId, this.applicantNo, cbsExtra, annualIncome);
+    }
+
+    if (existingProposalId > 0 && Object.keys(kycImages).length > 0) {
+      this.api.syncCbsKycDocuments(existingProposalId, this.applicantNo, kycImages);
     }
   }
 

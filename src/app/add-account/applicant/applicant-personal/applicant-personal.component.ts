@@ -29,15 +29,42 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['personalInfo']) {
-      if (this.personalInfo && (this.personalInfo.RISK_CATEGORY === 'A' || !this.personalInfo.RISK_CATEGORY)) {
+    if (changes['personalInfo'] && this.personalInfo) {
+      if (this.personalInfo.RISK_CATEGORY === 'A' || !this.personalInfo.RISK_CATEGORY) {
         const trackId = (this.personalInfo as any)?.TRACK_ID;
         if (!trackId || trackId === 1) {
           this.personalInfo.RISK_CATEGORY = '';
         }
       }
+      this.normalizePersonalFieldTypes();
+      this.filterCaste();
+      this.syncDisabilitySelection();
       this.getAddressDropDowns();
       this.getAadhaarData();
+    }
+  }
+
+  normalizePersonalFieldTypes(): void {
+    if (!this.personalInfo) return;
+    const stringCodeKeys = [
+      'PROFESSION', 'RISK_CATEGORY', 'SPECIAL_CATEGORY', 'RELIGION', 'CASTE',
+      'ID_PROOF', 'PERMANENT_ADDRESS_PROOF', 'FATHER_TITLE', 'MOTHER_TITLE', 'CONSTITUTION'
+    ];
+    for (const key of stringCodeKeys) {
+      const val = (this.personalInfo as any)[key];
+      if (val !== undefined && val !== null && val !== '') {
+        (this.personalInfo as any)[key] = String(val).trim();
+      }
+    }
+    const addrIdKeys = [
+      'CURRENT_STATE', 'CURRENT_DISTRICT', 'CURRENT_TALUKA', 'CURRENT_CITY', 'CURRENT_AREA',
+      'PERMANENT_STATE', 'PERMANENT_DISTRICT', 'PERMANENT_TALUKA', 'PERMANENT_CITY', 'PERMANENT_AREA',
+      'OFFICE_STATE', 'OFFICE_DISTRICT', 'OFFICE_TALUKA', 'OFFICE_CITY', 'OFFICE_AREA'
+    ];
+    for (const key of addrIdKeys) {
+      const val = (this.personalInfo as any)[key];
+      const num = Number(val);
+      (this.personalInfo as any)[key] = (val !== undefined && val !== null && val !== '' && !isNaN(num) && num > 0) ? num : null;
     }
   }
 
@@ -87,6 +114,7 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
   }
 
   async getStateCode(id: number) {
+    if (!id || Number(id) <= 0) return 0;
 
     let filter = ` AND ID = ${id}`;
 
@@ -101,6 +129,7 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
   }
 
   async getDistCode(id: number) {
+    if (!id || Number(id) <= 0) return 0;
     // let distArr = this.MASTERS[19].data.filter((val: any) => val.ID == id);
     // if (distArr.length > 0) {
     //   return distArr[0].DISTRICTID;
@@ -122,6 +151,7 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
   }
 
   async getTalukaCode(id: number) {
+    if (!id || Number(id) <= 0) return 0;
     // let talArr = this.MASTERS[20].data.filter((val: any) => val.ID == id);
     // if (talArr.length > 0) {
     //   return talArr[0].TALUKAID;
@@ -144,6 +174,7 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
   }
 
   async getCityCode(id: number) {
+    if (!id || Number(id) <= 0) return 0;
     // let cityArr = this.MASTERS[21].data.filter((val: any) => val.ID == id);
     // if (cityArr.length > 0) {
     //   return cityArr[0].CITYID;
@@ -577,18 +608,25 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
 
     this.spinningAll = true;
 
-    for (let i = 0; i < this.MASTERS.length; i++) {
-      if (!([13, 14, 15, 16, 17].includes(this.MASTERS[i].id))) {
-        let result = await lastValueFrom(this.api.getMasters(this.MASTERS[i].id));
-
-        if (result['code'] == 200 && result["data"].length > 0) {
-          this.MASTERS[i].data = result['data'];
-          this.checkForAadhaarID();
-          this.checkForAadharAddress();
-          this.filterCaste();
+    const tasks = this.MASTERS.map(async (master) => {
+      if (!([13, 14, 15, 16, 17].includes(master.id))) {
+        try {
+          const result = await lastValueFrom(this.api.getMasters(master.id));
+          if (result['code'] == 200 && Array.isArray(result['data']) && result['data'].length > 0) {
+            master.data = result['data'];
+          }
+        } catch (err) {
+          console.error(`Failed to load master ${master.id} (${master.name}):`, err);
         }
       }
-    }
+    });
+
+    await Promise.allSettled(tasks);
+
+    this.checkForAadhaarID();
+    this.checkForAadharAddress();
+    this.filterCaste();
+    this.syncDisabilitySelection();
 
     this.spinningAll = false;
 
@@ -1618,6 +1656,56 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
         }
       }
     })
+  }
+
+  getDisabilityOptionValue(option: any): string {
+    if (!option || typeof option !== 'object') return '';
+    const raw = option.CODE ?? option.IMP_CODE ?? option.ID ?? option.NAME ?? '';
+    return raw !== undefined && raw !== null ? String(raw).trim() : '';
+  }
+
+  compareDisabilityValue = (o1: any, o2: any): boolean => {
+    if (o1 === null || o1 === undefined || o2 === null || o2 === undefined) {
+      return o1 === o2;
+    }
+    const s1 = String(o1).trim();
+    const s2 = String(o2).trim();
+    if (s1.toLowerCase() === s2.toLowerCase()) return true;
+    if (/^\d+$/.test(s1) && /^\d+$/.test(s2)) {
+      return Number(s1) === Number(s2);
+    }
+    return false;
+  };
+
+  syncDisabilitySelection(): void {
+    if (!this.personalInfo) return;
+    const raw = this.personalInfo.TYPE_OF_DISABILITY as any;
+    if (raw === null || raw === undefined || raw === '') return;
+
+    const strVal = String(raw).trim();
+    if (!strVal) return;
+
+    const options = this.MASTERS?.[14]?.data;
+    if (Array.isArray(options) && options.length > 0) {
+      const matched = options.find((opt: any) => {
+        const optVal = this.getDisabilityOptionValue(opt);
+        const optId = opt?.ID !== undefined && opt?.ID !== null ? String(opt.ID).trim() : '';
+        const optImpCode = opt?.IMP_CODE !== undefined && opt?.IMP_CODE !== null ? String(opt.IMP_CODE).trim() : '';
+        const optLabel = String(opt?.TYPEOFIMPAIRMENT || opt?.NAME || opt?.DESCRIPTION || '').trim();
+        return (
+          this.compareDisabilityValue(optVal, strVal) ||
+          this.compareDisabilityValue(optId, strVal) ||
+          this.compareDisabilityValue(optImpCode, strVal) ||
+          (optLabel && optLabel.toLowerCase() === strVal.toLowerCase())
+        );
+      });
+      if (matched) {
+        this.personalInfo.TYPE_OF_DISABILITY = this.getDisabilityOptionValue(matched);
+        return;
+      }
+    }
+
+    this.personalInfo.TYPE_OF_DISABILITY = strVal;
   }
 
   onDisabilityStatusChange(enabled: boolean) {

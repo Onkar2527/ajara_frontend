@@ -350,6 +350,7 @@ export class DepositComponent implements OnInit {
   }
 
   save() {
+    this.isSubmitAttempted = true;
     let deposit: Subject<any> = new Subject();
 
     let isOk = true;
@@ -385,10 +386,25 @@ export class DepositComponent implements OnInit {
 
     if (this.catagoryA && this.depositInfo.MODE_OF_PAYMENT == 'T') {
       for (let field of this.mendetory_saving_cheque) {
-        if (!this.depositInfo[field.field as keyof TermDeposite]) {
+        const val = this.depositInfo[field.field as keyof TermDeposite];
+        if (!val || (typeof val === 'string' && !val.trim())) {
           this.message.error(`${field.message} is Mandatory`, '');
           isOk = false;
         }
+      }
+
+      const accNo = String(this.depositInfo.TRANSFER_ACCOUNT_NO || '').trim();
+      this.depositInfo.TRANSFER_ACCOUNT_NO = accNo;
+      if (accNo && (!/^\d{9,18}$/.test(accNo) || /^0+$/.test(accNo))) {
+        this.message.error(this.getTransferAccountNoError(), '');
+        isOk = false;
+      }
+
+      const chequeNo = String(this.depositInfo.CHAQUE_NO || '').trim();
+      this.depositInfo.CHAQUE_NO = chequeNo;
+      if (chequeNo && (!/^\d{6}$/.test(chequeNo) || /^0+$/.test(chequeNo))) {
+        this.message.error(this.getChequeNoError(), '');
+        isOk = false;
       }
     }
 
@@ -644,6 +660,60 @@ export class DepositComponent implements OnInit {
     }
     const val = Number(this.depositInfo.DEPOSIT_AMOUNT);
     return isNaN(val) || val <= 0;
+  }
+
+  isSubmitAttempted: boolean = false;
+  touchedChequeFields: { TRANSFER_ACCOUNT_NO?: boolean; CHAQUE_NO?: boolean } = {};
+
+  onModeOfPaymentChange(): void {
+    this.isSubmitAttempted = false;
+    this.touchedChequeFields = {};
+  }
+
+  onDigitsStringChange(val: any, field: 'TRANSFER_ACCOUNT_NO' | 'CHAQUE_NO', maxLen: number): void {
+    const clean = val === null || val === undefined ? '' : String(val).replace(/[^0-9]/g, '').slice(0, maxLen);
+    this.depositInfo[field] = clean;
+  }
+
+  onPasteDigitsString(event: ClipboardEvent, field: 'TRANSFER_ACCOUNT_NO' | 'CHAQUE_NO', maxLen: number): void {
+    event.preventDefault();
+    const clipboardData = event.clipboardData;
+    if (!clipboardData) return;
+    const pastedText = clipboardData.getData('text') || '';
+    const clean = pastedText.replace(/[^0-9]/g, '').slice(0, maxLen);
+    if (clean) {
+      this.depositInfo[field] = clean;
+    }
+  }
+
+  isTransferAccountNoInvalid(): boolean {
+    const val = String(this.depositInfo.TRANSFER_ACCOUNT_NO || '').trim();
+    if (!val) {
+      return !!(this.isSubmitAttempted || this.touchedChequeFields.TRANSFER_ACCOUNT_NO);
+    }
+    return !/^\d{9,18}$/.test(val) || /^0+$/.test(val);
+  }
+
+  getTransferAccountNoError(): string {
+    const val = String(this.depositInfo.TRANSFER_ACCOUNT_NO || '').trim();
+    if (!val) return 'Account Number is mandatory';
+    if (/^0+$/.test(val)) return 'Account Number cannot be all zeros';
+    return 'Account Number must be 9 to 18 digits (numbers only)';
+  }
+
+  isChequeNoInvalid(): boolean {
+    const val = String(this.depositInfo.CHAQUE_NO || '').trim();
+    if (!val) {
+      return !!(this.isSubmitAttempted || this.touchedChequeFields.CHAQUE_NO);
+    }
+    return !/^\d{6}$/.test(val) || /^0+$/.test(val);
+  }
+
+  getChequeNoError(): string {
+    const val = String(this.depositInfo.CHAQUE_NO || '').trim();
+    if (!val) return 'Cheque Number is mandatory';
+    if (/^0+$/.test(val)) return 'Cheque Number cannot be all zeros';
+    return 'Cheque Number must be 6 digits (numbers only)';
   }
 }
 
