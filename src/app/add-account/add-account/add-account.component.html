@@ -22,7 +22,7 @@
 
             <app-deposit *ngIf="tab.TAB_ID == 2"></app-deposit>
 
-            <app-nomination [basicInfo]="BasicInfo" *ngIf="tab.TAB_ID == 3"></app-nomination>
+            <app-nomination *ngIf="tab.TAB_ID == 3"></app-nomination>
 
             <app-services *ngIf="tab.TAB_ID == 4" [AccountType]="depositeComp?.depositInfo?.ACCOUNT_TYPE || BasicInfo?.ACCOUNT_TYPE || 'A'"></app-services>
 

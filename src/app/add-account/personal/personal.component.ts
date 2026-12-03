@@ -472,7 +472,6 @@ export class PersonalComponent implements OnInit {
           delete dataToSend[`CBS_KYC_IMAGES_${i}`];
           delete dataToSend[`CBS_ANNUAL_INCOME_${i}`];
           delete dataToSend[`CBS_ADDR_PROMISE_${i}`];
-          delete dataToSend[`CBS_NOMINEES_${i}`];
         }
         delete dataToSend['CBS_GUARDIAN_PROMISE'];
 
@@ -515,12 +514,6 @@ export class PersonalComponent implements OnInit {
                       this.api.syncCbsKycDocuments(savedApplicantId, i, kycImages[i])
                     );
                   }
-                }
-                const cbsNominees = this.basicInfo?.['CBS_NOMINEES_1'];
-                if (Array.isArray(cbsNominees) && cbsNominees.length > 0) {
-                  syncTasks.push(
-                    this.api.syncCbsNominees(savedApplicantId, cbsNominees)
-                  );
                 }
                 if (syncTasks.length > 0) {
                   await Promise.all(syncTasks);
