@@ -302,7 +302,7 @@ export class FormComponent implements OnInit, AfterViewInit {
     { id: 9, data: <any>[], name: "caste", valueField: "CST_CD", lableField: "CST_NM" },
     { id: 23, data: <any>[], name: "minimum_balance_category", valueField: "ID", lableField: "MBC_CTGDESC" },
     { id: 7, data: <any>[], name: "special_category", valueField: "SCP_CTGCD", lableField: "SCP_DESCR" },
-    { id: 26, data: <any>[], name: "disability_type", valueField: "IMP_CODE", lableField: "IMP_NAME" },
+    { id: 26, data: <any>[], name: "disability_type", valueField: "CODE", lableField: "TYPEOFIMPAIRMENT" },
   ]
 
   formSpinning: boolean = true;
@@ -542,6 +542,48 @@ export class FormComponent implements OnInit, AfterViewInit {
     if (!code) return '';
     const key = String(code).trim();
     return this.source_of_fund[key as keyof typeof this.source_of_fund] || '';
+  }
+
+  getDisabilityCategory(applicant: any): 'blindness' | 'deaf' | 'locomotor' | 'mental' | 'other' | '' {
+    if (!applicant || !applicant.IS_DISABLED) return '';
+    const raw = String(applicant.TYPE_OF_DISABILITY ?? '').trim();
+    if (!raw) return 'other';
+
+    const list = this.MASTERS?.[18]?.data;
+    let label = raw;
+    if (Array.isArray(list) && list.length > 0) {
+      const matched = list.find(
+        (m: any) =>
+          String(m?.CODE ?? '').trim().toLowerCase() === raw.toLowerCase() ||
+          String(m?.ID ?? '').trim().toLowerCase() === raw.toLowerCase() ||
+          String(m?.IMP_CODE ?? '').trim().toLowerCase() === raw.toLowerCase()
+      );
+      if (matched) {
+        label = String(matched.TYPEOFIMPAIRMENT || matched.IMP_NAME || matched.NAME || raw).trim();
+      }
+    }
+
+    const upper = raw.toUpperCase();
+    const lowerLabel = label.toLowerCase();
+    if (upper === 'A' || upper === '1' || lowerLabel.includes('blind')) return 'blindness';
+    if (upper === 'B' || upper === '3' || lowerLabel.includes('deaf') || lowerLabel.includes('hearing')) return 'deaf';
+    if (upper === 'C' || upper === '4' || lowerLabel.includes('locomotor')) return 'locomotor';
+    if (
+      upper === 'D' ||
+      upper === '7' ||
+      upper === '8' ||
+      upper === '19' ||
+      lowerLabel.includes('mental') ||
+      lowerLabel.includes('intellectual') ||
+      lowerLabel.includes('autism')
+    ) {
+      return 'mental';
+    }
+    return 'other';
+  }
+
+  isDisabilityCategory(applicant: any, category: 'blindness' | 'deaf' | 'locomotor' | 'mental' | 'other'): boolean {
+    return this.getDisabilityCategory(applicant) === category;
   }
 
 

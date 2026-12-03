@@ -464,9 +464,9 @@
           होय असल्यास
         </div>
         <div nz-col nzSpan="7" class="border-all data">
-          <span>{{applicant.IS_DISABLED && (applicant.TYPE_OF_DISABILITY == 'Blindness' || applicant.TYPE_OF_DISABILITY
-            == 'A') ? '🗹 अंधत्व' : '□ अंधत्व'}} &nbsp;&nbsp; {{applicant.IS_DISABLED && applicant.TYPE_OF_DISABILITY !=
-            'Blindness' && applicant.TYPE_OF_DISABILITY != 'A' ? '🗹 इतर अपंगत्व' : '□ इतर अपंगत्व'}}</span>
+          <span>{{isDisabilityCategory(applicant, 'blindness') ? '🗹 अंधत्व' : '□ अंधत्व'}} &nbsp;&nbsp;
+            {{applicant.IS_DISABLED && !isDisabilityCategory(applicant, 'blindness') ? '🗹 इतर अपंगत्व' : '□ इतर
+            अपंगत्व'}}</span>
         </div>
       </div>
 
@@ -501,16 +501,11 @@
           दिव्यांगाचा प्रकार
         </div>
         <div nz-col nzSpan="18" class="border-all data" style="font-size: 11px;">
-          <span>{{applicant.IS_DISABLED && (applicant.TYPE_OF_DISABILITY == 'A' || applicant.TYPE_OF_DISABILITY ==
-            'Blindness') ? '🗹' : '□'}} अंधत्व</span> &nbsp;&nbsp;
-          <span>{{applicant.IS_DISABLED && (applicant.TYPE_OF_DISABILITY == 'B' || applicant.TYPE_OF_DISABILITY ==
-            'Deaf') ? '🗹' : '□'}} कर्णबधिरता</span> &nbsp;&nbsp;
-          <span>{{applicant.IS_DISABLED && (applicant.TYPE_OF_DISABILITY == 'C' || applicant.TYPE_OF_DISABILITY ==
-            'Locomotor') ? '🗹' : '□'}} शारीरिक व्यंग</span> &nbsp;&nbsp;
-          <span>{{applicant.IS_DISABLED && (applicant.TYPE_OF_DISABILITY == 'D' || applicant.TYPE_OF_DISABILITY ==
-            'Mental') ? '🗹' : '□'}} मतिमंद</span> &nbsp;&nbsp;
-          <span>{{applicant.IS_DISABLED && (applicant.TYPE_OF_DISABILITY == 'E' || applicant.TYPE_OF_DISABILITY ==
-            'Other') ? '🗹' : '□'}} इतर</span>
+          <span>{{isDisabilityCategory(applicant, 'blindness') ? '🗹' : '□'}} अंधत्व</span> &nbsp;&nbsp;
+          <span>{{isDisabilityCategory(applicant, 'deaf') ? '🗹' : '□'}} कर्णबधिरता</span> &nbsp;&nbsp;
+          <span>{{isDisabilityCategory(applicant, 'locomotor') ? '🗹' : '□'}} शारीरिक व्यंग</span> &nbsp;&nbsp;
+          <span>{{isDisabilityCategory(applicant, 'mental') ? '🗹' : '□'}} मतिमंद</span> &nbsp;&nbsp;
+          <span>{{isDisabilityCategory(applicant, 'other') ? '🗹' : '□'}} इतर</span>
         </div>
       </div>
 
@@ -706,14 +701,16 @@
           {{ApplicantPersonal[0].GUARDIAN_PAN}}
         </div>
         <div nz-col nzSpan="6" class="border-all data">
-          <span *ngIf="isMinor() || ApplicantPersonal[0].IS_MINOR">{{ApplicantPersonal[0].GUARDIAN_OTHER_DOCUMENT}}</span>
+          <span
+            *ngIf="isMinor() || ApplicantPersonal[0].IS_MINOR">{{ApplicantPersonal[0].GUARDIAN_OTHER_DOCUMENT}}</span>
         </div>
         <div nz-col nzSpan="4" class="border-all data-heading">
           क्रमांक नंबर
         </div>
 
         <div nz-col nzSpan="6" class="border-all data">
-          <span *ngIf="isMinor() || ApplicantPersonal[0].IS_MINOR">{{ApplicantPersonal[0].GUARDIAN_OTHER_DOCUMENT_NUMBER}}</span>
+          <span
+            *ngIf="isMinor() || ApplicantPersonal[0].IS_MINOR">{{ApplicantPersonal[0].GUARDIAN_OTHER_DOCUMENT_NUMBER}}</span>
         </div>
       </div>
 
@@ -730,7 +727,8 @@
           अज्ञानाच्या जन्मदिनांकचा पुरावा
         </div>
         <div nz-col nzSpan="6" class="border-all data">
-          <span *ngIf="isMinor() || ApplicantPersonal[0].IS_MINOR">{{ApplicantPersonal[0].MINOR_DATE_OF_BIRTH_PROOF}}</span>
+          <span
+            *ngIf="isMinor() || ApplicantPersonal[0].IS_MINOR">{{ApplicantPersonal[0].MINOR_DATE_OF_BIRTH_PROOF}}</span>
         </div>
 
       </div>
@@ -743,7 +741,8 @@
         </div>
 
         <div nz-col nzSpan="6" class="border-all data">
-          <span *ngIf="isMinor() || ApplicantPersonal[0].IS_MINOR">{{relation[ApplicantPersonal[0].GUARDIAN_RELATION]}}</span>
+          <span
+            *ngIf="isMinor() || ApplicantPersonal[0].IS_MINOR">{{relation[ApplicantPersonal[0].GUARDIAN_RELATION]}}</span>
         </div>
 
         <div nz-col nzSpan="3" class="border-all data-heading">पॅन PAN</div>

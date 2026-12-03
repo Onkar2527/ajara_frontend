@@ -992,6 +992,193 @@ export class ApiService implements HttpInterceptor {
     }
   }
 
+  private readonly NOMINEE_RELATION_LABELS: Record<string, NomineeDetails['RELATION']> = {
+    father: 'A',
+    mother: 'B',
+    brother: 'C',
+    sister: 'D',
+    son: 'E',
+    daughter: 'F',
+    husband: 'G',
+    wife: 'H',
+    grandfather: 'I',
+    grandmother: 'J',
+    aunty: 'K',
+    aunt: 'K',
+    cousin: 'L',
+    daughterinlaw: 'M',
+    fatherinlaw: 'N',
+    friend: 'O',
+    granddaughter: 'P',
+    grandson: 'Q',
+    motherinlaw: 'R',
+    nephew: 'S',
+    uncle: 'T',
+    sisterinlaw: 'U',
+    other: 'V',
+  };
+
+  private formatCbsNomineeDob(raw: any): string {
+    if (raw === undefined || raw === null) return '';
+    const val = String(raw).trim();
+    if (!val || val.toLowerCase() === 'null' || val.toLowerCase() === 'undefined') return '';
+
+    if (/^\d{4}-\d{2}-\d{2}T/.test(val)) {
+      const dt = new Date(val);
+      if (!isNaN(dt.getTime())) {
+        const ist = new Date(dt.getTime() + 5.5 * 60 * 60 * 1000);
+        const dd = String(ist.getUTCDate()).padStart(2, '0');
+        const mm = String(ist.getUTCMonth() + 1).padStart(2, '0');
+        const yyyy = String(ist.getUTCFullYear());
+        return `${dd}/${mm}/${yyyy}`;
+      }
+    }
+
+    const parts = val.split(' ')[0].split('T')[0].replace(/[-.]/g, '/').split('/').filter(Boolean);
+    if (parts.length !== 3) return '';
+    if (parts[0].length === 4) {
+      return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
+    }
+    if (parts[2].length === 4) {
+      return `${parts[0].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[2]}`;
+    }
+    return '';
+  }
+
+  calculateAgeFromDDMMYYYY(dobStr: any): number {
+    if (!dobStr || typeof dobStr !== 'string') return 0;
+    const parts = dobStr.trim().split('/');
+    if (parts.length !== 3) return 0;
+    const day = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10);
+    const year = parseInt(parts[2], 10);
+    if (!year || year <= 1900 || month < 1 || month > 12 || day < 1 || day > 31) return 0;
+    const today = new Date();
+    let age = today.getFullYear() - year;
+    const mDiff = today.getMonth() + 1 - month;
+    if (mDiff < 0 || (mDiff === 0 && today.getDate() < day)) {
+      age--;
+    }
+    return age >= 0 ? age : 0;
+  }
+
+  private mapCbsNomineeRelation(rawRel: any): { relation: NomineeDetails['RELATION']; otherRelation: string } {
+    if (rawRel === undefined || rawRel === null) return { relation: '', otherRelation: '' };
+    const clean = String(rawRel).trim();
+    if (!clean || clean.toLowerCase() === 'null' || clean.toLowerCase() === 'undefined') {
+      return { relation: '', otherRelation: '' };
+    }
+    const upper = clean.toUpperCase();
+    if (/^[A-V]$/.test(upper)) {
+      return { relation: upper as NomineeDetails['RELATION'], otherRelation: '' };
+    }
+    const norm = clean.toLowerCase().replace(/[^a-z]/g, '');
+    const matched = this.NOMINEE_RELATION_LABELS[norm];
+    if (matched) {
+      return { relation: matched, otherRelation: '' };
+    }
+    return { relation: 'V', otherRelation: clean };
+  }
+
+  mapCbsNominees(rawNominees: any): NomineeDetails[] {
+    const list = Array.isArray(rawNominees)
+      ? rawNominees
+      : rawNominees && typeof rawNominees === 'object'
+        ? [rawNominees]
+        : [];
+    if (list.length === 0) return [];
+
+    const cleanStr = (v: any): string => {
+      if (v === undefined || v === null) return '';
+      const s = String(v).trim();
+      return !s || s.toLowerCase() === 'null' || s.toLowerCase() === 'undefined' ? '' : s;
+    };
+
+    const mapped: NomineeDetails[] = [];
+    for (const raw of list) {
+      if (!raw || typeof raw !== 'object') continue;
+      const name = cleanStr(raw.NOMINEE_NAME || raw.NOM_NAME);
+      const address = cleanStr(raw.NOMINEE_ADDRESS || raw.NOM_ADDR);
+      if (!name && !address) continue;
+
+      const dob = this.formatCbsNomineeDob(raw.DOB || raw.NOMINEE_DOB || raw.NOM_BIRDT);
+      const age = this.calculateAgeFromDDMMYYYY(dob);
+      const { relation, otherRelation } = this.mapCbsNomineeRelation(raw.RELATION || raw.NOM_RELAT);
+      const rawType = cleanStr(raw.NOMINATION_TYPE || raw.NOMINEE_TYPE).toUpperCase();
+      const nominationType: 'Simultaneous' | 'Successive' =
+        rawType === 'SC' || rawType === 'SUCCESSIVE' ? 'Successive' : 'Simultaneous';
+      const guardianName = cleanStr(raw.APONITED_NAME || raw.GUARDIAN_NAME || raw.NOMDTLR_CARETAKER);
+      const guardianAddr = cleanStr(raw.APONITED_ADDRESS || raw.GUARDIAN_ADDRESS);
+      const isMinor =
+        raw.IS_MINOR === true ||
+        raw.IS_MINOR === 1 ||
+        raw.IS_MINOR === '1' ||
+        (age > 0 && age < 18) ||
+        rawType === 'M' ||
+        cleanStr(raw.MINOR).toUpperCase() === 'Y' ||
+        !!guardianName;
+      const rawPct = Number(raw.SHARE_PERCENTAGE ?? raw.NOM_PER ?? raw.PERCENTAGE ?? 0);
+
+      const nom = new NomineeDetails();
+      nom.NOMINEE_NAME = name;
+      nom.NOMINEE_ADDRESS = address;
+      nom.DOB = dob;
+      nom.NOMINEE_AGE = age;
+      nom.IS_MINOR = isMinor;
+      nom.RELATION = relation;
+      nom.OTHER_RELATION = cleanStr(raw.OTHER_RELATION) || otherRelation;
+      nom.APONITED_NAME = guardianName;
+      nom.APONITED_ADDRESS = guardianAddr;
+      nom.NOMINATION_TYPE = nominationType;
+      nom.SHARE_PERCENTAGE = !isNaN(rawPct) && rawPct > 0 ? rawPct : 0;
+      (nom as any).NOMINEE_DOB = dob;
+      mapped.push(nom);
+      if (mapped.length >= 4) break;
+    }
+
+    if (
+      mapped.length > 0 &&
+      mapped.every((m) => !m.SHARE_PERCENTAGE) &&
+      mapped[0].NOMINATION_TYPE === 'Simultaneous'
+    ) {
+      const basePct = Math.floor(100 / mapped.length);
+      let rem = 100 - basePct * mapped.length;
+      for (let i = 0; i < mapped.length; i++) {
+        mapped[i].SHARE_PERCENTAGE = basePct + (rem > 0 ? 1 : 0);
+        if (rem > 0) rem--;
+      }
+    }
+
+    return mapped;
+  }
+
+  async syncCbsNominees(applicantId: number, nominees: NomineeDetails[]): Promise<void> {
+    if (!applicantId || !Array.isArray(nominees) || nominees.length === 0) {
+      return;
+    }
+    try {
+      const existingRes: any = await lastValueFrom(this.getNominee(applicantId));
+      const existing: any[] = Array.isArray(existingRes?.data) ? existingRes.data : [];
+      if (existing.length > 0) {
+        return;
+      }
+
+      for (const nom of nominees.slice(0, 4)) {
+        const payload: any = {
+          ...nom,
+          APPLICANT_ID: applicantId,
+          IS_MINOR: nom.IS_MINOR ? 1 : 0,
+          NOMINEE_DOB: (nom as any).NOMINEE_DOB || nom.DOB,
+        };
+        await lastValueFrom(this.addNominee(payload)).catch((err) =>
+          console.error('Failed to sync CBS nominee:', err)
+        );
+      }
+    } catch (err) {
+      console.error('Error syncing CBS nominees:', err);
+    }
+  }
+
   updateSingleDocument(data: Documents) {
     return this.httpClient.post<any>(
       this.baseUrl + 'applicantDocuments/update',

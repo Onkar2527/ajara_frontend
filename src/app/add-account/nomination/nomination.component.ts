@@ -1,6 +1,7 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, Input, OnInit } from '@angular/core';
 import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { forkJoin, Subject } from 'rxjs';
+import { BasicInfo } from 'src/app/models/basicInfo';
 import { NomineeDetails } from 'src/app/models/nominee-details';
 import { ApiService } from 'src/app/service/api.service';
 
@@ -104,6 +105,7 @@ export class NominationComponent implements OnInit {
   ]
 
   constructor(private api: ApiService, private message: NzNotificationService) { }
+  @Input() basicInfo?: BasicInfo;
   APPLICANT_ID!: number
   nominees: NomineeDetails[] = [new NomineeDetails()];
   nominationType: 'Simultaneous' | 'Successive' = 'Simultaneous';
@@ -215,12 +217,40 @@ export class NominationComponent implements OnInit {
     this.api.getNominee(this.APPLICANT_ID).subscribe({
       next: (res) => {
         if (res['code'] == 200 && res['data'].length > 0) {
-          this.nominees = res['data'];
+          this.nominees = res['data'].map((n: any) => {
+            const isMinor =
+              n.IS_MINOR === true ||
+              n.IS_MINOR === 1 ||
+              n.IS_MINOR === '1' ||
+              n.IS_MINOR === 'Y' ||
+              n.IS_MINOR === 'true';
+            const dob = n.DOB || n.NOMINEE_DOB || '';
+            const age = Number(n.NOMINEE_AGE) || this.api.calculateAgeFromDDMMYYYY(dob);
+            return {
+              ...n,
+              DOB: dob,
+              NOMINEE_AGE: age,
+              IS_MINOR: isMinor,
+              RELATION: n.RELATION ? String(n.RELATION).trim().toUpperCase() : '',
+              SHARE_PERCENTAGE: Number(n.SHARE_PERCENTAGE || 0),
+              NOMINATION_TYPE: n.NOMINATION_TYPE || 'Simultaneous',
+            };
+          });
           if (this.nominees.length > 0) {
             this.nominationType = this.nominees[0].NOMINATION_TYPE || 'Simultaneous';
           }
-        }
-        else {
+        } else if (
+          this.basicInfo &&
+          Array.isArray(this.basicInfo['CBS_NOMINEES_1']) &&
+          this.basicInfo['CBS_NOMINEES_1'].length > 0
+        ) {
+          this.nominees = this.basicInfo['CBS_NOMINEES_1'].slice(0, 4).map((n: any) => ({
+            ...n,
+            APPLICANT_ID: this.APPLICANT_ID,
+            IS_MINOR: Boolean(n.IS_MINOR),
+          }));
+          this.nominationType = this.nominees[0].NOMINATION_TYPE || 'Simultaneous';
+        } else {
           this.nominees = [new NomineeDetails()];
           this.nominees[0].APPLICANT_ID = this.APPLICANT_ID;
         }
@@ -235,17 +265,10 @@ export class NominationComponent implements OnInit {
   }
 
   calculateAge(index: number) {
-    let Age = this.nominees[index].DOB;
-    if (Age) {
-      let ageArray = Age.split('/');
-      if (ageArray.length == 3) {
-        let year = ~~ageArray[2];
-        let currentDate = new Date();
-        let currentYear = currentDate.getFullYear();
-        this.nominees[index].NOMINEE_AGE = currentYear - year;
-      }
-    }
-    else {
+    const dob = this.nominees[index].DOB;
+    if (dob) {
+      this.nominees[index].NOMINEE_AGE = this.api.calculateAgeFromDDMMYYYY(dob);
+    } else {
       this.nominees[index].NOMINEE_AGE = 0;
     }
   }

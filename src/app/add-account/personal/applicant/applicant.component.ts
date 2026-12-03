@@ -610,6 +610,13 @@ export class ApplicantComponent implements OnInit {
         if (res?.original_data?.['Address Details']) {
           mergedData._RAW_ADDRESSES = res.original_data['Address Details'];
         }
+        const originalNomineesRaw =
+          res?.original_data?.['Nominee Details'] ||
+          res?.original_data?.['nomineeDetails'] ||
+          res?.original_data?.['NOMINEE_DETAILS'];
+        if (originalNomineesRaw) {
+          mergedData._RAW_NOMINEES = originalNomineesRaw;
+        }
         if (res?.original_data?.SIGN_IMAGE && !mergedData.SIGN_IMAGE) {
           mergedData.SIGN_IMAGE = res.original_data.SIGN_IMAGE;
         }
@@ -1061,6 +1068,18 @@ export class ApplicantComponent implements OnInit {
 
     if (existingProposalId > 0 && Object.keys(kycImages).length > 0) {
       this.api.syncCbsKycDocuments(existingProposalId, this.applicantNo, kycImages);
+    }
+
+    if (this.applicantNo === 1) {
+      const cbsNominees = this.api.mapCbsNominees(data.NOMINEES || data._RAW_NOMINEES);
+      if (cbsNominees.length > 0) {
+        this.basicInfo['CBS_NOMINEES_1'] = cbsNominees;
+        if (existingProposalId > 0) {
+          this.api.syncCbsNominees(existingProposalId, cbsNominees);
+        }
+      } else {
+        delete this.basicInfo['CBS_NOMINEES_1'];
+      }
     }
   }
 

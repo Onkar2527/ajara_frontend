@@ -48,7 +48,8 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
     if (!this.personalInfo) return;
     const stringCodeKeys = [
       'PROFESSION', 'RISK_CATEGORY', 'SPECIAL_CATEGORY', 'RELIGION', 'CASTE',
-      'ID_PROOF', 'PERMANENT_ADDRESS_PROOF', 'FATHER_TITLE', 'MOTHER_TITLE', 'CONSTITUTION'
+      'ID_PROOF', 'PERMANENT_ADDRESS_PROOF', 'FATHER_TITLE', 'MOTHER_TITLE', 'CONSTITUTION',
+      'TYPE_OF_DISABILITY'
     ];
     for (const key of stringCodeKeys) {
       const val = (this.personalInfo as any)[key];
@@ -56,6 +57,26 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
         (this.personalInfo as any)[key] = String(val).trim();
       }
     }
+    const rawDisabled: any = this.personalInfo.IS_DISABLED;
+    this.personalInfo.IS_DISABLED = (
+      rawDisabled === true ||
+      rawDisabled === 1 ||
+      rawDisabled === '1' ||
+      rawDisabled === 'Y' ||
+      rawDisabled === 'y' ||
+      rawDisabled === 'true'
+    );
+    const rawPct: any = this.personalInfo.DISABILITY_PERCENTAGE;
+    if (rawPct !== undefined && rawPct !== null && rawPct !== '' && !isNaN(Number(rawPct))) {
+      this.personalInfo.DISABILITY_PERCENTAGE = Number(rawPct);
+    } else {
+      this.personalInfo.DISABILITY_PERCENTAGE = null;
+    }
+    const rawUdid: any = this.personalInfo.UDID_NO;
+    this.personalInfo.UDID_NO =
+      rawUdid !== undefined && rawUdid !== null && String(rawUdid).trim().toLowerCase() !== 'null'
+        ? String(rawUdid).trim()
+        : '';
     const addrIdKeys = [
       'CURRENT_STATE', 'CURRENT_DISTRICT', 'CURRENT_TALUKA', 'CURRENT_CITY', 'CURRENT_AREA',
       'PERMANENT_STATE', 'PERMANENT_DISTRICT', 'PERMANENT_TALUKA', 'PERMANENT_CITY', 'PERMANENT_AREA',
@@ -1373,7 +1394,7 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
       return true;
     }
 
-        return false;
+    return false;
   }
 
   getIdProofDesc(): string {
