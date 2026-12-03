@@ -22,6 +22,7 @@ export class ApplicantComponent implements OnInit {
   @Input() APPLICANT_ID!: number;
   @Input() isGuardian: boolean = false;
   @Output() isMinor = new EventEmitter<boolean>();
+  @Output() guardianCustomerId = new EventEmitter<string>();
 
   aadhaarVerify: Aadhaar = new Aadhaar(this.api, this.message);
   loadAadhaarButton = false;
@@ -603,7 +604,9 @@ export class ApplicantComponent implements OnInit {
       if (searchData && typeof searchData === 'object') {
         const originalCustomer = res?.original_data?.['Customer Details'] || {};
         const originalKyc = res?.original_data?.['KYC Details'] || {};
-        const mergedData = Object.assign({}, originalCustomer, originalKyc, searchData);
+        const originalImpRaw = res?.original_data?.['Impairment Details'] || res?.original_data?.['Disability Details'] || {};
+        const originalImp = Array.isArray(originalImpRaw) ? (originalImpRaw[0] || {}) : originalImpRaw;
+        const mergedData = Object.assign({}, originalCustomer, originalKyc, originalImp, searchData);
         if (res?.original_data?.['Address Details']) {
           mergedData._RAW_ADDRESSES = res.original_data['Address Details'];
         }
@@ -859,6 +862,23 @@ export class ApplicantComponent implements OnInit {
       this.calculateAge();
     } else if (this.applicantNo === 1 && String(data.MINOR || '').toUpperCase() === 'Y') {
       this.basicInfo.IS_MINOR = true;
+      this.isMinor.emit(true);
+    }
+
+    // If Primary Applicant is Minor and CBS returns GUARDIANID, auto-trigger Guardian fetch
+    if (this.applicantNo === 1) {
+      const relMinor = this.cleanSearchVal(data.RELATION_WITH_MINOR || data.RELATIONWITHMINOR);
+      if (relMinor) {
+        this.basicInfo['RELATION_WITH_MINOR'] = relMinor;
+      }
+      const guardianId = this.cleanSearchVal(data.GUARDIAN_ID || data.GUARDIANID);
+      if (guardianId) {
+        this.basicInfo.IS_MINOR = true;
+        this.isMinor.emit(true);
+        this.basicInfo['IS_OLD_CUSTOMER_2'] = true;
+        this.basicInfo['CUSTOMER_ID_2'] = guardianId;
+        this.guardianCustomerId.emit(guardianId);
+      }
     }
 
     // Issued Document Authority & Place of Issue (if provided by CBS)
@@ -938,6 +958,34 @@ export class ApplicantComponent implements OnInit {
     if (addrProof) cbsExtra.PERMANENT_ADDRESS_PROOF = addrProof;
     const addrProofNo = this.cleanSearchVal(data.ADDRESS_PROOF_NUMBER || data.ADDPROOFIDNO || data.KCD_ADDIDNO);
     if (addrProofNo) cbsExtra.PERMANENT_ADDRESS_PROOF_NUMBER = addrProofNo;
+
+    // Disability / Impairment Details (if provided by CBS)
+    const typeOfDisability = this.cleanSearchVal(
+      data.TYPE_OF_DISABILITY || data.IMP_TYPOFIMP || data.imp_typofimp || data.TYPEOFIMPAIRMENT
+    );
+    const disabilityPct = this.cleanSearchVal(
+      data.DISABILITY_PERCENTAGE || data.IMP_PERCENTG || data.imp_percentg
+    );
+    const udidNo = this.cleanSearchVal(
+      data.UDID_NO || data.IMP_UDIDNUMBR || data.imp_udidnumbr
+    );
+    const isDisabledFlag =
+      data.IS_DISABLED == 1 ||
+      data.IS_DISABLED === '1' ||
+      data.IS_DISABLED === 'Y' ||
+      data.IS_DISABLED === true ||
+      data.IMP_DIFSTATUS == 1 ||
+      data.IMP_DIFSTATUS === '1' ||
+      data.IMP_DIFSTATUS === 'Y' ||
+      data.imp_difstatus == 1 ||
+      !!typeOfDisability;
+
+    if (isDisabledFlag) {
+      cbsExtra.IS_DISABLED = 1;
+      if (typeOfDisability) cbsExtra.TYPE_OF_DISABILITY = typeOfDisability;
+      if (disabilityPct) cbsExtra.DISABILITY_PERCENTAGE = disabilityPct;
+      if (udidNo) cbsExtra.UDID_NO = udidNo;
+    }
 
     // Addresses (already resolved to local master table primary IDs by backend)
     for (const prefix of ['PERMANENT', 'CURRENT', 'OFFICE']) {

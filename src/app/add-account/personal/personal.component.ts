@@ -80,6 +80,36 @@ export class PersonalComponent implements OnInit {
     }
   }
 
+  handleGuardianCustomerId(guardianId: string) {
+    const cleanId = (guardianId || '').toString().trim();
+    if (!cleanId) return;
+
+    this.isMinor = true;
+    if (this.basicInfo) {
+      this.basicInfo.IS_MINOR = true;
+      this.basicInfo['IS_OLD_CUSTOMER_2'] = true;
+      this.basicInfo['CUSTOMER_ID_2'] = cleanId;
+    }
+    this.addGuardian();
+
+    this.basicInfo['CBS_GUARDIAN_PROMISE'] = new Promise<void>((resolve) => {
+      setTimeout(async () => {
+        try {
+          const guardianComp = this.applicantComps?.find((comp) => comp.applicantNo === 2);
+          if (guardianComp) {
+            guardianComp.onCustomerIdInput(cleanId);
+            await guardianComp.searchCustomer();
+          }
+        } finally {
+          if (this.basicInfo) {
+            delete this.basicInfo['CBS_GUARDIAN_PROMISE'];
+          }
+          resolve();
+        }
+      });
+    });
+  }
+
   removeApplicant(applicantNo: number) {
     if (this.isGuardian && applicantNo === 2) {
       this.isGuardian = false;
@@ -211,6 +241,10 @@ export class PersonalComponent implements OnInit {
     // 2. Perform validations and duplicate checks asynchronously
     (async () => {
       try {
+        const pendingGuardian = this.basicInfo?.['CBS_GUARDIAN_PROMISE'];
+        if (pendingGuardian && typeof pendingGuardian.then === 'function') {
+          await pendingGuardian;
+        }
         if (!skipValidation) {
           // Check guardian requirement and age
           const isMinor = this.isApplicantMinor(1);
@@ -439,6 +473,7 @@ export class PersonalComponent implements OnInit {
           delete dataToSend[`CBS_ANNUAL_INCOME_${i}`];
           delete dataToSend[`CBS_ADDR_PROMISE_${i}`];
         }
+        delete dataToSend['CBS_GUARDIAN_PROMISE'];
 
         if (!skipValidation && dataToSend.IS_OLD_CUSTOMER_1 && !dataToSend.CUSTOMER_ID_1) {
           this.message.error('Applicant 1 Customer ID is Mandatory', '');

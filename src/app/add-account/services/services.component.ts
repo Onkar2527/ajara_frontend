@@ -61,13 +61,11 @@ export class ServicesComponent implements OnInit {
       this.indeterminate = true;
     }
 
-    if (!this.serviceInfo.ATM_CARD) {
-      const addOn = this.checkOptionsOne.find(o => o.value === 'ADDON_CARD');
-      if (addOn) {
-        addOn.checked = false;
-      }
-      this.serviceInfo.ADDON_CARD = false;
-    }
+    this.serviceInfo.CONSENT_NEW_PRODUCT = false;
+    this.serviceInfo.ADDON_CARD = false;
+    this.serviceInfo.APPLICANT2_NAME = '';
+    this.serviceInfo.APPLICANT3_NAME = '';
+    this.serviceInfo.APPLICANT4_NAME = '';
   }
 
   updateAllChecked() {
@@ -96,6 +94,7 @@ export class ServicesComponent implements OnInit {
       this.serviceInfo.ADDON_CARD = false;
       this.serviceInfo.UPI = false;
       this.serviceInfo.MOBILE_BANKING = false;
+      this.serviceInfo.WHATSAPP_BANKING = false;
       this.serviceInfo.APPLICANT1_NAME = '';
       this.serviceInfo.APPLICANT2_NAME = '';
       this.serviceInfo.APPLICANT3_NAME = '';
@@ -153,6 +152,8 @@ export class ServicesComponent implements OnInit {
   }
 
   updateChacked() {
+    this.serviceInfo.CONSENT_NEW_PRODUCT = false;
+    this.serviceInfo.ADDON_CARD = false;
     if (this.isFd()) {
       // For FD: show ONLY SMS Alerts, hide all other options
       this.checkOptionsOne = [
@@ -162,22 +163,20 @@ export class ServicesComponent implements OnInit {
       this.serviceInfo.PASS_BOOK = false;
       this.serviceInfo.STATEMENT_BY_EMAIL = false;
       this.serviceInfo.ATM_CARD = false;
-      this.serviceInfo.CONSENT_NEW_PRODUCT = false;
-      this.serviceInfo.ADDON_CARD = false;
       this.serviceInfo.UPI = false;
       this.serviceInfo.MOBILE_BANKING = false;
+      this.serviceInfo.WHATSAPP_BANKING = false;
     } else {
-      // Other accounts (Saving, Current, etc.): show existing options as it is
+      // Other accounts (Saving, Current, etc.): show WhatsApp Banking instead of Consent & Add on Card
       this.checkOptionsOne = [
         { label: 'Cheque Book', checked: this.serviceInfo.CHEQUE_BOOK ? true : false, value: 'CHEQUE_BOOK' },
         { label: 'Passbook', checked: this.serviceInfo.PASS_BOOK ? true : false, value: 'PASS_BOOK' },
         { label: 'Statement By Email', checked: this.serviceInfo.STATEMENT_BY_EMAIL ? true : false, value: 'STATEMENT_BY_EMAIL' },
         { label: 'SMS Alerts', checked: this.serviceInfo.SMS_ALERT ? true : false, value: 'SMS_ALERT' },
         { label: 'Debit Cum ATM Card', checked: this.serviceInfo.ATM_CARD ? true : false, value: 'ATM_CARD' },
-        { label: 'Consent to communicate new products', checked: this.serviceInfo.CONSENT_NEW_PRODUCT ? true : false, value: 'CONSENT_NEW_PRODUCT' },
-        { label: 'Add on  Card', checked: this.serviceInfo.ADDON_CARD ? true : false, value: 'ADDON_CARD' },
         { label: 'UPI', checked: this.serviceInfo.UPI ? true : false, value: 'UPI' },
         { label: 'Mobile Banking', checked: this.serviceInfo.MOBILE_BANKING ? true : false, value: 'MOBILE_BANKING' },
+        { label: 'WhatsApp Banking', checked: this.serviceInfo.WHATSAPP_BANKING ? true : false, value: 'WHATSAPP_BANKING' },
       ];
     }
   }
@@ -216,8 +215,7 @@ interface checkInterface {
   | 'STATEMENT_BY_EMAIL'
   | 'SMS_ALERT'
   | 'ATM_CARD'
-  | 'CONSENT_NEW_PRODUCT'
-  | 'ADDON_CARD'
   | 'UPI'
-  | 'MOBILE_BANKING';
+  | 'MOBILE_BANKING'
+  | 'WHATSAPP_BANKING';
 }

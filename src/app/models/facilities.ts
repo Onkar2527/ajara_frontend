@@ -10,6 +10,7 @@ export class Facilities {
     ADDON_CARD:boolean = false;
     UPI:boolean = false;
     MOBILE_BANKING:boolean = false;
+    WHATSAPP_BANKING:boolean = false;
     TEMP:boolean = false;
 
     APPLICANT1_NAME:string = '';

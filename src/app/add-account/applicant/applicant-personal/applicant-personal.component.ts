@@ -1639,10 +1639,13 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
   aadhaarVerify: Aadhaar = new Aadhaar(this.api, this.message);
 
   getAadhaarData() {
-    if (this.personalInfo.AADHAAR_NUMBER) {
-
+    const rawAadhaar = this.personalInfo?.AADHAAR_NUMBER !== undefined && this.personalInfo?.AADHAAR_NUMBER !== null
+      ? String(this.personalInfo.AADHAAR_NUMBER).trim()
+      : '';
+    if (!rawAadhaar || !/^\d{12}$/.test(rawAadhaar)) {
+      return;
     }
-    this.api.getAadhaarData(this.personalInfo.APPLICANT_NO, this.personalInfo.AADHAAR_NUMBER).subscribe({
+    this.api.getAadhaarData(this.personalInfo.APPLICANT_NO, rawAadhaar).subscribe({
       next: (res) => {
         if (res['code'] == 200 && res['data'].length > 0) {
 

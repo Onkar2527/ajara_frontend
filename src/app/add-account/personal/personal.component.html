@@ -22,7 +22,7 @@
             <span nz-icon nzType="delete"></span>Remove
           </button>
         </ng-template>
-        <app-applicant [applicantNo]="applicantNo" [basicInfo]="basicInfo" [APPLICANT_ID]="APPLICANT_ID" [isGuardian]="isGuardian && i === 1" (isMinor)="handleIsMinor($event)">
+        <app-applicant [applicantNo]="applicantNo" [basicInfo]="basicInfo" [APPLICANT_ID]="APPLICANT_ID" [isGuardian]="isGuardian && i === 1" (isMinor)="handleIsMinor($event)" (guardianCustomerId)="applicantNo === 1 && handleGuardianCustomerId($event)">
         </app-applicant>
       </nz-collapse-panel>
     </nz-collapse>
