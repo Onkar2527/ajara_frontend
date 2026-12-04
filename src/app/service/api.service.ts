@@ -867,7 +867,7 @@ export class ApiService implements HttpInterceptor {
           const stringCodeFields = new Set([
             'PROFESSION', 'RISK_CATEGORY', 'SPECIAL_CATEGORY', 'RELIGION', 'CASTE',
             'ID_PROOF', 'PERMANENT_ADDRESS_PROOF', 'FATHER_TITLE', 'MOTHER_TITLE',
-            'MARITAL_STATUS', 'FATHER_OR_SPOUSE', 'TYPE_OF_DISABILITY',
+            'MARITAL_STATUS', 'FATHER_OR_SPOUSE', 'TYPE_OF_DISABILITY', 'CONSTITUTION',
           ]);
 
           for (const key of Object.keys(cbsPersonalData)) {

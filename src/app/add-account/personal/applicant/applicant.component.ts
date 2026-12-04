@@ -595,7 +595,7 @@ export class ApplicantComponent implements OnInit {
       if (this.isNotFoundMessage(searchData)) {
         this.basicInfo['IS_OLD_CUSTOMER_' + this.applicantNo] = false;
         if (isExplicitSearch) {
-          this.message.warning('Customer details not found in CBS.', '');
+          this.message.warning('Customer details not found in CBS or the customer is frozen..', '');
           return false;
         }
         return true;
@@ -682,7 +682,7 @@ export class ApplicantComponent implements OnInit {
 
       this.basicInfo['IS_OLD_CUSTOMER_' + this.applicantNo] = false;
       if (isExplicitSearch) {
-        this.message.warning('Customer details not found in CBS.', '');
+        this.message.warning('Customer details not found in CBS or the customer is frozen..', '');
         return false;
       }
       return true;
@@ -696,7 +696,7 @@ export class ApplicantComponent implements OnInit {
     ) {
       this.basicInfo['IS_OLD_CUSTOMER_' + this.applicantNo] = false;
       if (isExplicitSearch) {
-        this.message.warning('Customer details not found in CBS.', '');
+        this.message.warning('Customer details not found in CBS or the customer is frozen..', '');
         return false;
       }
       return true;
@@ -719,7 +719,7 @@ export class ApplicantComponent implements OnInit {
     ) {
       this.basicInfo['IS_OLD_CUSTOMER_' + this.applicantNo] = false;
       if (isExplicitSearch) {
-        this.message.warning('Customer details not found in CBS.', '');
+        this.message.warning('Customer details not found in CBS or the customer is frozen..', '');
         return false;
       }
       return true;
@@ -929,6 +929,9 @@ export class ApplicantComponent implements OnInit {
 
     const marital = this.cleanSearchVal(data.MARITAL_STATUS || data.MARITALSTATUS).toUpperCase();
     if (marital === 'M' || marital === 'U') cbsExtra.MARITAL_STATUS = marital;
+
+    const constitution = this.cleanSearchVal(data.CONSTITUTION || data.TYPEOFCUSTOMER || data.TYPE_OF_CUSTOMER);
+    if (constitution) cbsExtra.CONSTITUTION = constitution;
 
     const fatherOrSpouse = this.cleanSearchVal(data.FATHER_OR_SPOUSE || data.FATHERSPOUSE).toUpperCase();
     if (fatherOrSpouse === 'F' || fatherOrSpouse === 'S') cbsExtra.FATHER_OR_SPOUSE = fatherOrSpouse;

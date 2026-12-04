@@ -201,6 +201,55 @@ export class AddAccountComponent implements OnInit, OnDestroy {
     return String(candidate);
   }
 
+  private isOldCustomerFlag(val: any): boolean {
+    return val === true || val === 1 || val === '1' || val === 'Y' || val === 'y' || val === 'true';
+  }
+
+  private hasNewCustomerCreated(): boolean {
+    const basic: any = this.personalComp?.basicInfo || this.BasicInfo || {};
+    const applicantsList: any[] = Array.isArray(basic.applicants) ? basic.applicants : [];
+    const count = Math.max(Number(basic.NO_OF_APPLICANT || 0), applicantsList.length, 1);
+
+    for (let i = 1; i <= count; i++) {
+      const flag =
+        basic[`IS_OLD_CUSTOMER_${i}`] !== undefined
+          ? basic[`IS_OLD_CUSTOMER_${i}`]
+          : applicantsList[i - 1]?.IS_OLD_CUSTOMER;
+      if (!this.isOldCustomerFlag(flag)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private handleOnboardingSuccess(onBoardingResult: any): void {
+    const custCode = onBoardingResult?.success_data?.['Customer Code'];
+    const accNo = onBoardingResult?.success_data?.['Account number'] ?? '';
+
+    if (this.hasNewCustomerCreated() && custCode) {
+      this.message.success("Customer created successfully", `Customer ID = ${custCode}`);
+    }
+    this.AccountCreationStatus.emit(false);
+
+    this.personalComp.basicInfo.TRACK_ID = 4;
+    let personal = this.personalComp.save(true);
+    // this.personalComp.basicInfo.STATUS = 'V'; do not remove comment of this line.
+    personal.subscribe({
+      next: (res: any) => {
+        if (res.code == 200) {
+          this.saveRemark();
+          this.message.success("Account opened successfully", `Account Number = ${accNo}`);
+          this.CloseDrawer.emit();
+        } else {
+          this.message.error(this.extractErrorMessage(res, "Failed to Create Account"), '');
+        }
+      },
+      error: (err: any) => {
+        this.message.error(this.extractErrorMessage(err, "Failed to Create Account"), '');
+      }
+    });
+  }
+
   async confirmAccountCreationInTestMode() {
     this.isConfirmingAccount = true;
     try {
@@ -209,25 +258,7 @@ export class AddAccountComponent implements OnInit, OnDestroy {
 
       if (onBoardingResult && onBoardingResult['code'] == 200) {
         this.isTestModalVisible = false;
-        this.message.success("customer created. ", `Customer ID = ${onBoardingResult.success_data['Customer Code']}`);
-        this.AccountCreationStatus.emit(false);
-
-        this.personalComp.basicInfo.TRACK_ID = 4;
-        let personal = this.personalComp.save(true);
-        personal.subscribe({
-          next: (res: any) => {
-            if (res.code == 200) {
-              this.saveRemark();
-              this.message.success("Account has been created", `Account Number = ${onBoardingResult.success_data['Account number']}`);
-              this.CloseDrawer.emit();
-            } else {
-              this.message.error(this.extractErrorMessage(res, "Failed to Create Account"), '');
-            }
-          },
-          error: (err: any) => {
-            this.message.error(this.extractErrorMessage(err, "Failed to Create Account"), '');
-          }
-        });
+        this.handleOnboardingSuccess(onBoardingResult);
       } else {
         this.message.error(this.extractErrorMessage(onBoardingResult, "Unable to create account."), '');
       }
@@ -323,30 +354,7 @@ export class AddAccountComponent implements OnInit, OnDestroy {
       }
 
       if (onBoardingResult && onBoardingResult['code'] == 200) {
-        this.message.success("customer created. ", `Customer ID = ${onBoardingResult.success_data['Customer Code']}`);
-        this.AccountCreationStatus.emit(false);
-
-        this.personalComp.basicInfo.TRACK_ID = 4;
-        let personal = this.personalComp.save(true);
-        // this.personalComp.basicInfo.STATUS = 'V'; do not remove comment of this line.
-        personal.subscribe({
-          next: (res: any) => {
-            if (res.code == 200) {
-              this.saveRemark();
-              this.message.success("Account has been created", `Account Number = ${onBoardingResult.success_data['Account number']}`)
-              this.CloseDrawer.emit();
-            }
-            else {
-              this.message.error(this.extractErrorMessage(res, "Failed to Create Account"), '');
-            }
-          }, error: (err: any) => {
-            this.message.error(this.extractErrorMessage(err, "Failed to Create Account"), '');
-          },
-          complete: () => {
-
-          }
-        })
-
+        this.handleOnboardingSuccess(onBoardingResult);
       }
 
       else {
