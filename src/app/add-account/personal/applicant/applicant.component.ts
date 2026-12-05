@@ -64,6 +64,10 @@ export class ApplicantComponent implements OnInit {
 
   onCustomerIdInput(value: any) {
     const trimmed = value ? String(value).trim() : '';
+    const frozenId = String(this.basicInfo['FROZEN_CUST_ID_' + this.applicantNo] || '').trim();
+    if (!trimmed || trimmed !== frozenId) {
+      this.basicInfo['IS_FROZEN_CUSTOMER_' + this.applicantNo] = false;
+    }
     if (trimmed.length > 0) {
       this.isCustomerIdGivenByUser = true;
       this.userProvidedCustomerId = trimmed;
@@ -78,6 +82,9 @@ export class ApplicantComponent implements OnInit {
       this.isCustomerIdGivenByUser = false;
       this.userProvidedCustomerId = '';
       this.basicInfo['CUSTOMER_ID_' + this.applicantNo] = '';
+      this.basicInfo['IS_FROZEN_CUSTOMER_' + this.applicantNo] = false;
+      this.basicInfo['FROZEN_CUST_ID_' + this.applicantNo] = '';
+      this.basicInfo['CBS_VERIFIED_CUST_ID_' + this.applicantNo] = '';
     } else {
       const currentId = this.basicInfo['CUSTOMER_ID_' + this.applicantNo];
       if (currentId && String(currentId).trim().length > 0) {
@@ -595,7 +602,7 @@ export class ApplicantComponent implements OnInit {
       if (this.isNotFoundMessage(searchData)) {
         this.basicInfo['IS_OLD_CUSTOMER_' + this.applicantNo] = false;
         if (isExplicitSearch) {
-          this.message.warning('Customer details not found in CBS or the customer is frozen..', '');
+          this.message.warning('Customer details not found in CBS.', '');
           return false;
         }
         return true;
@@ -626,6 +633,14 @@ export class ApplicantComponent implements OnInit {
           ''
         ).toString().trim();
 
+        const freezeFlag = String(
+          mergedData.FREEZCUST ?? originalCustomer.FREEZCUST ?? res?.data?.FREEZCUST ?? ''
+        ).trim().toUpperCase();
+        if (freezeFlag === 'Y' || mergedData.IS_FROZEN === true || res?.data?.IS_FROZEN === true) {
+          this.markCustomerFrozen(custId);
+          return false;
+        }
+
         const firstName = mergedData.FIRST_NAME || mergedData.FIRSTNAME || mergedData.F_NAME || mergedData.FNAME || mergedData.FIRST_NAME_M || mergedData.CUST_FIRST_NAME;
         const pan = mergedData.PAN || mergedData.PAN_NO || mergedData.PAN_NUMBER;
         const aadhaar = mergedData.CUSTUIN || mergedData.AADHAAR_NO || mergedData.AADHAAR_NUMBER || mergedData.AADHAAR || mergedData.UID;
@@ -638,6 +653,11 @@ export class ApplicantComponent implements OnInit {
           !!originalCustomer.CUSTOMERID;
 
         if (custId || firstName || pan || aadhaar || mobile) {
+          this.basicInfo['IS_FROZEN_CUSTOMER_' + this.applicantNo] = false;
+          this.basicInfo['FROZEN_CUST_ID_' + this.applicantNo] = '';
+          if (custId) {
+            this.basicInfo['CBS_VERIFIED_CUST_ID_' + this.applicantNo] = custId;
+          }
           if (isExplicitSearch) {
             this.isCustomerIdGivenByUser = true;
             this.userProvidedCustomerId = custId;
@@ -682,7 +702,7 @@ export class ApplicantComponent implements OnInit {
 
       this.basicInfo['IS_OLD_CUSTOMER_' + this.applicantNo] = false;
       if (isExplicitSearch) {
-        this.message.warning('Customer details not found in CBS or the customer is frozen..', '');
+        this.message.warning('Customer details not found in CBS.', '');
         return false;
       }
       return true;
@@ -696,7 +716,7 @@ export class ApplicantComponent implements OnInit {
     ) {
       this.basicInfo['IS_OLD_CUSTOMER_' + this.applicantNo] = false;
       if (isExplicitSearch) {
-        this.message.warning('Customer details not found in CBS or the customer is frozen..', '');
+        this.message.warning('Customer details not found in CBS.', '');
         return false;
       }
       return true;
@@ -719,7 +739,7 @@ export class ApplicantComponent implements OnInit {
     ) {
       this.basicInfo['IS_OLD_CUSTOMER_' + this.applicantNo] = false;
       if (isExplicitSearch) {
-        this.message.warning('Customer details not found in CBS or the customer is frozen..', '');
+        this.message.warning('Customer details not found in CBS.', '');
         return false;
       }
       return true;
@@ -768,6 +788,19 @@ export class ApplicantComponent implements OnInit {
     const cleaned = val.replace(/\s+/g, '');
     const mime = cleaned.startsWith('iVBOR') ? 'image/png' : 'image/jpeg';
     return `data:${mime};base64,${cleaned}`;
+  }
+
+  private markCustomerFrozen(custId: string = ''): void {
+    const cleanId = (custId || this.basicInfo['CUSTOMER_ID_' + this.applicantNo] || '').toString().trim();
+    this.basicInfo['IS_FROZEN_CUSTOMER_' + this.applicantNo] = true;
+    this.basicInfo['FROZEN_CUST_ID_' + this.applicantNo] = cleanId;
+    this.basicInfo['CBS_VERIFIED_CUST_ID_' + this.applicantNo] = '';
+    delete this.basicInfo['CBS_APPLICANT_DATA_' + this.applicantNo];
+    delete this.basicInfo['CBS_ANNUAL_INCOME_' + this.applicantNo];
+    delete this.basicInfo['CBS_KYC_IMAGES_' + this.applicantNo];
+    delete this.basicInfo['CBS_ADDR_PROMISE_' + this.applicantNo];
+    const title = cleanId ? `Customer (${cleanId}) is frozen.` : 'This customer is frozen.';
+    this.message.error(title, 'No, this customer is frozen. Account cannot be opened or submitted.');
   }
 
   private cleanSearchVal(val: any): string {

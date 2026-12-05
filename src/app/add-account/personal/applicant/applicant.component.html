@@ -19,6 +19,9 @@
               nz-icon nzType="search"></span></button>
         </ng-template>
       </nz-form-item>
+      <nz-alert *ngIf="basicInfo['IS_FROZEN_CUSTOMER_' + applicantNo]" nzType="error" nzShowIcon
+        nzMessage="No, this customer is frozen. Account cannot be opened."
+        style="margin-bottom: 12px;"></nz-alert>
       <div nz-row [nzGutter]="[16, 16]">
         <div nz-col [nzSpan]="6">
           <nz-form-item>

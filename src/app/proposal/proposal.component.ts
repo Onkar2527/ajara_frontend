@@ -389,9 +389,18 @@ export class ProposalComponent implements OnInit {
     return true;
   }
 
+  isFrozenCustomerBlocked(): boolean {
+    return Boolean(this.basicComp?.hasFrozenCustomer());
+  }
+
   createProposal() {
     this.loadSaveButton = true;
     try {
+      if (this.isFrozenCustomerBlocked()) {
+        this.message.error('No, this customer is frozen. Account cannot be opened.', '');
+        this.loadSaveButton = false;
+        return;
+      }
       if (this.basicComp) {
         const info = this.basicComp.basicInfo;
         if (!this.validateApplicant1Info(info)) {

@@ -182,9 +182,12 @@
 </ng-template>
 
 <ng-template #footerTpl>
-  <div style="float: right">
+  <div style="float: right; display: flex; align-items: center;">
+    <span *ngIf="isFrozenCustomerBlocked()" style="color: #ff4d4f; font-weight: 500; margin-right: 12px;">
+      No, this customer is frozen. Account cannot be opened.
+    </span>
     <button nz-button style="margin-right: 8px;" (click)="drawerReferance.close()">Cancel</button>
-    <button nz-button nzType="primary" (click)="createProposal()" [nzLoading]="loadSaveButton">Submit</button>
+    <button nz-button nzType="primary" (click)="createProposal()" [nzLoading]="loadSaveButton" [disabled]="isFrozenCustomerBlocked()">Submit</button>
   </div>
 </ng-template>
 

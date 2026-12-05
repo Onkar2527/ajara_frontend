@@ -224,6 +224,24 @@ export class PersonalComponent implements OnInit {
     return false;
   }
 
+  hasFrozenCustomer(): boolean {
+    if (!this.basicInfo) return false;
+    const count = Math.max(Number(this.basicInfo.NO_OF_APPLICANT || 1), 1);
+    for (let i = 1; i <= count; i++) {
+      if (this.basicInfo['IS_FROZEN_CUSTOMER_' + i]) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private isFrozenCustomerResponse(res: any): boolean {
+    const data = res?.data;
+    const orig = res?.original_data?.['Customer Details'];
+    const flag = String(data?.FREEZCUST ?? orig?.FREEZCUST ?? '').trim().toUpperCase();
+    return flag === 'Y' || data?.IS_FROZEN === true;
+  }
+
   save(skipValidation: boolean = false) {
     let personal: Subject<any> = new Subject();
     let isOk = true;
@@ -244,6 +262,12 @@ export class PersonalComponent implements OnInit {
         const pendingGuardian = this.basicInfo?.['CBS_GUARDIAN_PROMISE'];
         if (pendingGuardian && typeof pendingGuardian.then === 'function') {
           await pendingGuardian;
+        }
+        if (!skipValidation && this.hasFrozenCustomer()) {
+          this.message.error('No, this customer is frozen. Account cannot be opened.', '');
+          personal.next({ code: 300 });
+          personal.complete();
+          return;
         }
         if (!skipValidation) {
           // Check guardian requirement and age
@@ -370,18 +394,44 @@ export class PersonalComponent implements OnInit {
             }
           }
 
-          // Check if PAN already exists using getCustomer API (only for new account creation)
-          if (isOk && !this.basicInfo.ID) {
+          // Verify Customer IDs and PANs against CBS (frozen / duplicate check for new account creation)
+          if (isOk) {
             for (let i = 1; i <= this.basicInfo.NO_OF_APPLICANT; i++) {
               const isOld = this.basicInfo['IS_OLD_CUSTOMER_' + i];
-              if (!isOld) {
+              if (isOld) {
+                const custId = String(this.basicInfo['CUSTOMER_ID_' + i] || '').trim();
+                const verifiedId = String(this.basicInfo['CBS_VERIFIED_CUST_ID_' + i] || '').trim();
+                if (custId && custId !== verifiedId) {
+                  try {
+                    const res: any = await lastValueFrom(this.api.searchCustomer(custId));
+                    if (this.isFrozenCustomerResponse(res)) {
+                      this.basicInfo['IS_FROZEN_CUSTOMER_' + i] = true;
+                      this.basicInfo['FROZEN_CUST_ID_' + i] = custId;
+                      this.message.error('No, this customer is frozen. Account cannot be opened.', '');
+                      isOk = false;
+                      break;
+                    }
+                    if (res?.code === 200 && res?.data && typeof res.data === 'object') {
+                      this.basicInfo['CBS_VERIFIED_CUST_ID_' + i] = custId;
+                    }
+                  } catch (e: any) {
+                    console.error("Customer ID freeze check error:", e);
+                  }
+                }
+              } else if (!this.basicInfo.ID) {
                 const panNumber = this.basicInfo['PAN_NUMBER' + (i > 1 ? i : '')];
                 if (panNumber) {
                   try {
                     const res: any = await lastValueFrom(this.api.searchCustomer('', '', panNumber, 'PAN'));
+                    if (this.isFrozenCustomerResponse(res)) {
+                      this.basicInfo['IS_FROZEN_CUSTOMER_' + i] = true;
+                      this.message.error('No, this customer is frozen. Account cannot be opened.', '');
+                      isOk = false;
+                      break;
+                    }
                     const data = res?.data;
                     const isNotFound = !data || (typeof data === 'string' && (data.toLowerCase().includes('not found') || data.toLowerCase().includes('not existing')));
-                    if (res?.code === 200 && data && typeof data === 'object' && data.CUSTOMERID && data.ALREADY_EXIST === 'Y' && !isNotFound) {
+                    if (res?.code === 200 && data && typeof data === 'object' && (data.CUSTOMERID || data.CUSTOMER_ID) && data.ALREADY_EXIST === 'Y' && !isNotFound) {
                       const isCurrentGuardian = this.isApplicantMinor(1) && i === 2;
                       const label = i === 1 ? 'Primary Applicant' : (isCurrentGuardian ? 'Guardian' : `Applicant ${i}`);
                       this.message.error(`${label}'s PAN Number ${panNumber} already exists in CBS!`, '');
@@ -472,6 +522,9 @@ export class PersonalComponent implements OnInit {
           delete dataToSend[`CBS_KYC_IMAGES_${i}`];
           delete dataToSend[`CBS_ANNUAL_INCOME_${i}`];
           delete dataToSend[`CBS_ADDR_PROMISE_${i}`];
+          delete dataToSend[`IS_FROZEN_CUSTOMER_${i}`];
+          delete dataToSend[`FROZEN_CUST_ID_${i}`];
+          delete dataToSend[`CBS_VERIFIED_CUST_ID_${i}`];
         }
         delete dataToSend['CBS_GUARDIAN_PROMISE'];
 
