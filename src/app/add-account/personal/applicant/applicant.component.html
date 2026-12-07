@@ -8,6 +8,11 @@
         <nz-switch [(ngModel)]="basicInfo['IS_OLD_CUSTOMER_' + applicantNo]" nzCheckedChildren="Yes"
           nzUnCheckedChildren="No" (ngModelChange)="onOldCustomerToggle($event)"></nz-switch>
       </nz-form-item>
+      <nz-form-item *ngIf="showConstituentCheckbox">
+        <nz-form-control>
+          <label nz-checkbox [(ngModel)]="basicInfo['IS_CONSTITUENT_' + applicantNo]">Is Constituent?</label>
+        </nz-form-control>
+      </nz-form-item>
       <nz-form-item *ngIf="basicInfo['IS_OLD_CUSTOMER_' + applicantNo]">
         <nz-form-label>Customer ID</nz-form-label>
         <nz-input-group nzSearch [nzAddOnAfter]="suffixIconButton">

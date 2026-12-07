@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, EventEmitter, OnInit, Output } from '@angular/core';
 import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { Subject, lastValueFrom } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
@@ -13,6 +13,8 @@ import { ApiService } from 'src/app/service/api.service';
 export class DepositComponent implements OnInit {
   APPLICANT_ID!: number;
   depositInfo: TermDeposite = new TermDeposite();
+  // Tells the parent the selected account type, so the personal tab can show the current-account fields
+  @Output() accountTypeChange = new EventEmitter<string>();
   constructor(
     private api: ApiService,
     private message: NzNotificationService
@@ -61,6 +63,7 @@ export class DepositComponent implements OnInit {
   }
 
   changeCatagory() {
+    this.accountTypeChange.emit(this.depositInfo.ACCOUNT_TYPE);
     this.getAccountCatA();
     this.getAccountCatB();
     this.changeScheme();

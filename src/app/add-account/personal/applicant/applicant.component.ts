@@ -21,7 +21,14 @@ export class ApplicantComponent implements OnInit {
   @Input() basicInfo: BasicInfo = new BasicInfo();
   @Input() APPLICANT_ID!: number;
   @Input() isGuardian: boolean = false;
+  // Account type of the proposal ('C' = Current). Set by the parent from the deposit tab.
+  @Input() AccountType: string = '';
   @Output() isMinor = new EventEmitter<boolean>();
+
+  // "Is Constituent?" is asked only for applicants 2+ (not the guardian) on a current account
+  get showConstituentCheckbox(): boolean {
+    return this.AccountType === 'C' && this.applicantNo > 1 && !this.isGuardian;
+  }
   @Output() guardianCustomerId = new EventEmitter<string>();
 
   aadhaarVerify: Aadhaar = new Aadhaar(this.api, this.message);

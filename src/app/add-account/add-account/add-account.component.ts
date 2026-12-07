@@ -36,6 +36,8 @@ export class AddAccountComponent implements OnInit, OnDestroy {
 
 
   @Input() BasicInfo: BasicInfo = new BasicInfo();
+  // Selected account type, set from the deposit tab (used to show "Is Constituent?" on current accounts)
+  accountType: string = '';
   constructor(private api: ApiService, private message: NzNotificationService) { }
   @Output() ChangeIndex = new EventEmitter<number>();
   @Output() CloseDrawer = new EventEmitter<void>();

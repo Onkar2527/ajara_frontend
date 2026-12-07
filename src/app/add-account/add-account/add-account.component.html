@@ -18,9 +18,9 @@
                 <span> {{tab.TAB_NAME}}</span>
             </ng-template>
 
-            <app-personal [basicInfo]="BasicInfo" [APPLICANT_ID]="APPLICANT_ID" *ngIf="tab.TAB_ID == 1"></app-personal>
+            <app-personal [basicInfo]="BasicInfo" [APPLICANT_ID]="APPLICANT_ID" [AccountType]="accountType" *ngIf="tab.TAB_ID == 1"></app-personal>
 
-            <app-deposit *ngIf="tab.TAB_ID == 2"></app-deposit>
+            <app-deposit (accountTypeChange)="accountType = $event" *ngIf="tab.TAB_ID == 2"></app-deposit>
 
             <app-nomination *ngIf="tab.TAB_ID == 3"></app-nomination>
 

@@ -13,6 +13,8 @@ import { ApplicantComponent } from './applicant/applicant.component';
 export class PersonalComponent implements OnInit {
   @Input() basicInfo: BasicInfo = new BasicInfo();
   @Input() APPLICANT_ID!: number;
+  // Account type of the proposal (from the deposit tab). 'C' = Current account
+  @Input() AccountType: string = '';
   isMinor: boolean = false;
 
   @ViewChildren(ApplicantComponent) applicantComps!: QueryList<ApplicantComponent>;
@@ -29,9 +31,22 @@ export class PersonalComponent implements OnInit {
   ngOnInit(): void {
     if (this.APPLICANT_ID) {
       this.getBasicInfo();
+      this.loadAccountType();
     } else {
       this.updateApplicants();
     }
+  }
+
+  // Existing proposal: read the account type saved on the deposit tab so the
+  // "Is Constituent?" checkbox shows without opening the deposit tab first.
+  loadAccountType() {
+    this.api.getDeposite(this.APPLICANT_ID).subscribe({
+      next: (res) => {
+        if (res['code'] == 200 && res['data'].length > 0 && res['data'][0].ACCOUNT_TYPE) {
+          this.AccountType = res['data'][0].ACCOUNT_TYPE;
+        }
+      },
+    });
   }
 
   updateApplicants() {
@@ -171,6 +186,7 @@ export class PersonalComponent implements OnInit {
               this.basicInfo[`IS_OLD_CUSTOMER_${i}`] =
                 applicant.IS_OLD_CUSTOMER;
               this.basicInfo[`CUSTOMER_TYPE_${i}`] = applicant.CUSTOMER_TYPE;
+              this.basicInfo[`IS_CONSTITUENT_${i}`] = !!applicant.IS_CONSTITUENT;
             });
           }
           this.basicInfo.IS_AADHAAR_DBT = this.basicInfo.IS_AADHAAR_DBT
@@ -512,7 +528,9 @@ export class PersonalComponent implements OnInit {
             OTP_AUTH: this.basicInfo[`OTP_AUTH_${i}`],
             IS_OLD_CUSTOMER: this.basicInfo[`IS_OLD_CUSTOMER_${i}`],
             CUSTOMER_TYPE: this.basicInfo[`CUSTOMER_TYPE_${i}`],
-            IS_MINOR: (i == 1) ? this.basicInfo['IS_MINOR'] : false
+            IS_MINOR: (i == 1) ? this.basicInfo['IS_MINOR'] : false,
+            // Constituent flag is kept for applicants 2+ (never the guardian). Backend routes it on account type.
+            IS_CONSTITUENT: i > 1 && !(this.isGuardian && i === 2) && !!this.basicInfo[`IS_CONSTITUENT_${i}`]
           };
           applicantsData.push(applicant);
         }
