@@ -52,6 +52,13 @@ nz-form-label {
   font-size: 14px;
 }
 
+.doc-format-error {
+  color: #ff4d4f;
+  font-size: 12px;
+  line-height: 1.5715;
+  margin-top: 4px;
+}
+
 .verified {
   color: #52c41a;
   font-weight: bold;

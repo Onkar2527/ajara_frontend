@@ -1,6 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { forkJoin, Subject } from 'rxjs';
+import { dobFutureError } from 'src/app/models/dob';
 import { NomineeDetails } from 'src/app/models/nominee-details';
 import { ApiService } from 'src/app/service/api.service';
 
@@ -173,6 +174,12 @@ export class NominationComponent implements OnInit {
         }
       }
 
+      const nomineeDobError = dobFutureError(n.DOB);
+      if (nomineeDobError) {
+        this.message.error(`Nominee ${i + 1}: ${nomineeDobError}`, '');
+        isAllOk = false;
+      }
+
       if (n.IS_MINOR) {
         for (let field of this.mendetory_minor) {
           if (!n[field.field as keyof NomineeDetails]) {
@@ -236,6 +243,12 @@ export class NominationComponent implements OnInit {
 
   calculateAge(index: number) {
     let Age = this.nominees[index].DOB;
+    const futureError = dobFutureError(Age);
+    if (futureError) {
+      this.message.error(`Nominee ${index + 1}: ${futureError}`, '');
+      this.nominees[index].NOMINEE_AGE = 0;
+      return;
+    }
     if (Age) {
       let ageArray = Age.split('/');
       if (ageArray.length == 3) {

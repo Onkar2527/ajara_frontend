@@ -9,6 +9,8 @@ import {
   Voter_History,
 } from 'src/app/models/aadhaar';
 import { BasicInfo } from 'src/app/models/basicInfo';
+import { DOC_HINTS, DocKind, isValidDocNo } from 'src/app/models/document-patterns';
+import { dobFutureError } from 'src/app/models/dob';
 import { ApiService } from 'src/app/service/api.service';
 
 @Component({
@@ -37,7 +39,6 @@ export class ApplicantComponent implements OnInit {
   loadPanButton = false;
   loadVoterButton: boolean = false;
   loadLicenseButton: boolean = false;
-  previewAdhaar: string = '';
 
   isCustomerIdGivenByUser: boolean = false;
   userProvidedCustomerId: string = '';
@@ -120,15 +121,23 @@ export class ApplicantComponent implements OnInit {
     }
   }
 
+  // The typed number lives in basicInfo (it is what gets saved), so validate that
   isAadhaarValid(): boolean {
-    const aadhaar = this.aadhaarVerify?.aadhar_history?.AADHAAR_NUMBER;
-    if (!aadhaar) return false;
-    const clean = aadhaar.replace(/\D/g, '');
-    return clean.length === 12;
+    return isValidDocNo('AADHAAR', this.basicInfo?.['AADHAAR_NO_' + this.applicantNo]);
   }
 
-  showAadharNo(value: string) {
-    this.previewAdhaar = value;
+  // ngx-mask replaces its whole pattern list when this is passed, so it only lists the keys PAN uses:
+  // K = letter, N = digit. Both are shown as * while hiddenInput is on, so the PAN is hidden like Aadhaar.
+  panMaskPatterns = {
+    K: { pattern: new RegExp('[A-Za-z]'), symbol: '*' },
+    N: { pattern: new RegExp('[0-9]'), symbol: '*' },
+  };
+
+  // Message shown under a document field while its value is non-empty and not in the right format; null otherwise.
+  docFormatHint(kind: DocKind, value: unknown): string | null {
+    const text = value === undefined || value === null ? '' : String(value).trim();
+    if (!text) return null;
+    return isValidDocNo(kind, text) ? null : DOC_HINTS[kind];
   }
 
   async getOtp() {
@@ -137,6 +146,8 @@ export class ApplicantComponent implements OnInit {
       return;
     }
     this.loadOtpButton = true;
+    // OTP and CBS search read the Aadhaar number from aadhar_history, so copy the typed digits there
+    this.aadhaarVerify.aadhar_history.AADHAAR_NUMBER = String(this.basicInfo['AADHAAR_NO_' + this.applicantNo]).replace(/\D/g, '');
 
     try {
       const canProceed = await this.searchAadhaar();
@@ -211,7 +222,7 @@ export class ApplicantComponent implements OnInit {
 
   getAdhaarHistory() {
     const rawAadhaar = this.basicInfo['AADHAAR_NO_' + this.applicantNo];
-    const aadhaar_no = rawAadhaar !== undefined && rawAadhaar !== null ? String(rawAadhaar).trim() : '';
+    const aadhaar_no = rawAadhaar !== undefined && rawAadhaar !== null ? String(rawAadhaar).replace(/\D/g, '') : '';
     if (!aadhaar_no || !/^\d{12}$/.test(aadhaar_no)) return;
 
     this.api.getAadhaarData(this.applicantNo, aadhaar_no).subscribe({
@@ -237,6 +248,10 @@ export class ApplicantComponent implements OnInit {
       return;
     }
     const formattedPan = rawPan.trim().toUpperCase();
+    if (!isValidDocNo('PAN', formattedPan)) {
+      this.message.error('PAN Number format is invalid. ' + DOC_HINTS.PAN, '');
+      return;
+    }
     if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(formattedPan)) {
       this.message.error('Invalid PAN Number format. Must be 10 characters (e.g., ABCDE1234F).', '');
       return;
@@ -306,9 +321,16 @@ export class ApplicantComponent implements OnInit {
   }
 
   async verifyVoterID() {
+    const voterNo = this.basicInfo['VOTER_ID_' + this.applicantNo];
+    if (!isValidDocNo('VOTER_ID', voterNo)) {
+      this.message.error('Voter ID format is invalid. ' + DOC_HINTS.VOTER_ID, '');
+      return;
+    }
     if ((await this.checkBalance(3)) == 0) return;
 
     this.loadVoterButton = true;
+    // Verify the number currently typed on the form (the input is bound to basicInfo)
+    this.aadhaarVerify.voter_history.EPIC_NO = String(this.basicInfo['VOTER_ID_' + this.applicantNo] || '').trim();
     let voterVerify = this.aadhaarVerify.verifyVoterID();
     voterVerify.subscribe({
       next: (res) => {
@@ -357,9 +379,16 @@ export class ApplicantComponent implements OnInit {
   }
 
   async verifyLicense() {
+    const licenseNo = this.basicInfo['LICENSE_NO_' + this.applicantNo];
+    if (!isValidDocNo('DRIVING_LICENSE', licenseNo)) {
+      this.message.error('Driving License format is invalid. ' + DOC_HINTS.DRIVING_LICENSE, '');
+      return;
+    }
     if ((await this.checkBalance(4)) == 0) return;
 
     this.loadLicenseButton = true;
+    // Verify the number currently typed on the form (the input is bound to basicInfo)
+    this.aadhaarVerify.license_history.LICENSE_NUMBER = String(this.basicInfo['LICENSE_NO_' + this.applicantNo] || '').trim();
     let licenseVerify = this.aadhaarVerify.getLicenseData();
     licenseVerify.subscribe({
       next: (res) => {
@@ -470,6 +499,13 @@ export class ApplicantComponent implements OnInit {
       const formattedDob = this.convertDate(dobVal);
       if (formattedDob !== dobVal && formattedDob.length === 10) {
         this.basicInfo[dob_key] = formattedDob;
+      }
+
+      const futureError = dobFutureError(formattedDob);
+      if (futureError) {
+        this.message.error(`Applicant ${this.applicantNo}: ${futureError}`, '');
+        this.basicInfo[age_key] = 0;
+        return;
       }
 
       const parts = formattedDob.split('/');
@@ -835,7 +871,6 @@ export class ApplicantComponent implements OnInit {
     if (aadhaar) {
       this.basicInfo['AADHAAR_NO_' + this.applicantNo] = aadhaar;
       this.aadhaarVerify.aadhar_history.AADHAAR_NUMBER = aadhaar;
-      this.showAadharNo(aadhaar);
     }
 
     // Mobile

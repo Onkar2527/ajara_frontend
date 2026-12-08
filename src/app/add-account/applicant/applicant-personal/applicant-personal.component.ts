@@ -2,6 +2,7 @@ import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChange
 import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { Subject, lastValueFrom } from 'rxjs';
 import { Aadhaar } from 'src/app/models/aadhaar';
+import { dobFutureError } from 'src/app/models/dob';
 import { PersonalInfo } from 'src/app/models/personal-info';
 import { ApiService } from 'src/app/service/api.service';
 
@@ -1057,6 +1058,12 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
         this.message.error(`${field.message} is Mandatory`, '');
         isOk = false;
       }
+    }
+
+    const dobError = dobFutureError(this.personalInfo.DATE_OF_BIRTH);
+    if (dobError) {
+      this.message.error(dobError, '');
+      isOk = false;
     }
 
     const mobileRegex = /^[6-9]\d{9}$/;

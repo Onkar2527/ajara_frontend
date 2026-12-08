@@ -2,6 +2,8 @@ import { Component, Input, OnInit, ViewChildren, QueryList } from '@angular/core
 import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { Subject, lastValueFrom } from 'rxjs';
 import { BasicInfo } from 'src/app/models/basicInfo';
+import { DOC_HINTS, DocKind, isValidDocNo } from 'src/app/models/document-patterns';
+import { dobFutureError } from 'src/app/models/dob';
 import { ApiService } from 'src/app/service/api.service';
 import { ApplicantComponent } from './applicant/applicant.component';
 
@@ -186,6 +188,7 @@ export class PersonalComponent implements OnInit {
               this.basicInfo[`IS_OLD_CUSTOMER_${i}`] =
                 applicant.IS_OLD_CUSTOMER;
               this.basicInfo[`CUSTOMER_TYPE_${i}`] = applicant.CUSTOMER_TYPE;
+              this.basicInfo[`PASSPORT_NO_${i}`] = applicant.PASSPORT_NO;
               this.basicInfo[`IS_CONSTITUENT_${i}`] = !!applicant.IS_CONSTITUENT;
             });
           }
@@ -256,6 +259,24 @@ export class PersonalComponent implements OnInit {
     const orig = res?.original_data?.['Customer Details'];
     const flag = String(data?.FREEZCUST ?? orig?.FREEZCUST ?? '').trim().toUpperCase();
     return flag === 'Y' || data?.IS_FROZEN === true;
+  }
+
+  // Returns an error message for the first document number that has a wrong format, or null.
+  documentFormatError(i: number, label: string): string | null {
+    const checks: Array<{ key: string; kind: DocKind; name: string }> = [
+      { key: 'AADHAAR_NO_' + i, kind: 'AADHAAR', name: 'Aadhaar Number' },
+      { key: 'VOTER_ID_' + i, kind: 'VOTER_ID', name: 'Voter ID' },
+      { key: 'LICENSE_NO_' + i, kind: 'DRIVING_LICENSE', name: 'Driving License Number' },
+      { key: 'PASSPORT_NO_' + i, kind: 'PASSPORT', name: 'Passport Number' },
+    ];
+    for (const c of checks) {
+      const raw = this.basicInfo[c.key];
+      if (raw === undefined || raw === null || String(raw).trim() === '') continue;
+      if (!isValidDocNo(c.kind, raw)) {
+        return `${label} ${c.name} format is invalid. ${DOC_HINTS[c.kind]}`;
+      }
+    }
+    return null;
   }
 
   save(skipValidation: boolean = false) {
@@ -368,6 +389,12 @@ export class PersonalComponent implements OnInit {
               isOk = false;
               break;
             }
+            const dobError = dobFutureError(dob);
+            if (dobError) {
+              this.message.error(`${label} ${dobError}`, '');
+              isOk = false;
+              break;
+            }
             if (!mobile || !String(mobile).trim()) {
               this.message.error(`${label} Mobile Number is mandatory.`, '');
               isOk = false;
@@ -407,6 +434,14 @@ export class PersonalComponent implements OnInit {
               this.basicInfo['PAN_NUMBER' + (i > 1 ? i : '')] = formattedPan;
             } else {
               this.basicInfo['PAN_NUMBER' + (i > 1 ? i : '')] = '';
+            }
+
+            // Format checks for Aadhaar, voter ID, driving licence and passport (only when entered)
+            const docError = this.documentFormatError(i, label);
+            if (docError) {
+              this.message.error(docError, '');
+              isOk = false;
+              break;
             }
           }
 
@@ -515,12 +550,14 @@ export class PersonalComponent implements OnInit {
               this.basicInfo[
               i == 1 ? 'PRIMARY_APPLICANT_LAST_NAME' : `APPLICANT${i}_LAST_NAME`
               ],
-            AADHAAR_NO: this.basicInfo[`AADHAAR_NO_${i}`],
+            // Digits only (the input may show spaces); keep undefined when nothing was entered
+            AADHAAR_NO: this.basicInfo[`AADHAAR_NO_${i}`] ? String(this.basicInfo[`AADHAAR_NO_${i}`]).replace(/\D/g, '') : this.basicInfo[`AADHAAR_NO_${i}`],
             PAN_NUMBER: this.basicInfo[`PAN_NUMBER${i > 1 ? i : ''}`],
             CUSTOMER_ID: this.basicInfo[`CUSTOMER_ID_${i}`],
             CKYC_NUMBER: this.basicInfo[`CKYC_NUMBER_${i}`],
             VOTER_ID: this.basicInfo[`VOTER_ID_${i}`],
             LICENSE_NO: this.basicInfo[`LICENSE_NO_${i}`],
+            PASSPORT_NO: this.basicInfo[`PASSPORT_NO_${i}`],
             DOB: this.basicInfo[`DOB_${i}`],
             GENDER: this.basicInfo[`GENDER_${i}`],
             MOBILE: this.basicInfo[`MOBILE_${i}`],

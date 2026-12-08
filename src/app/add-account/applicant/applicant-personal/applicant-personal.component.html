@@ -130,7 +130,7 @@
                             <p>Is applicant minor?
                                 <span>
                                     <nz-switch [(ngModel)]="personalInfo.IS_MINOR" nzCheckedChildren="Yes"
-                                        nzUnCheckedChildren="No" (ngModelChange)="onMinorChange($event)">
+                                        nzUnCheckedChildren="No" [nzDisabled]="true">
                                     </nz-switch>
                                 </span>
                             </p>

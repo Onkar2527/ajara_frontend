@@ -118,9 +118,8 @@
       <nz-form-item>
         <nz-form-label>Aadhaar Number</nz-form-label>
         <nz-input-group nzCompact style="display: flex;">
-          <input nz-input [(ngModel)]="aadhaarVerify.aadhar_history.AADHAAR_NUMBER" mask="XXXX XXXX 0000"
-            [hiddenInput]="true" placeholder="Enter Aadhaar number" style="flex: 1;" maxlength="14"
-            (ngModelChange)="showAadharNo($event)" />
+          <input nz-input [(ngModel)]="basicInfo['AADHAAR_NO_' + applicantNo]" mask="XXXX XXXX 0000"
+            [hiddenInput]="true" placeholder="Enter Aadhaar number" style="flex: 1;" maxlength="14" />
 
           <button nz-button nzType="primary" (click)="getOtp()" [nzLoading]="loadOtpButton"
             [disabled]="!isAadhaarValid()">Get OTP</button>
@@ -132,8 +131,7 @@
             </div>
           </div>
         </nz-input-group>
-        <p *ngIf="previewAdhaar" style="margin-top: 4px; margin-bottom: 0; font-weight: 500; color: #1890ff;">
-          {{previewAdhaar}}</p>
+        <div *ngIf="docFormatHint('AADHAAR', basicInfo['AADHAAR_NO_' + applicantNo]) as hint" class="doc-format-error">{{ hint }}</div>
       </nz-form-item>
 
       <nz-form-item *ngIf="aadhaarVerify.showOtp">
@@ -163,7 +161,8 @@
         <nz-form-label [nzRequired]="!isMinorApplicant()">PAN Number</nz-form-label>
         <nz-input-group nzCompact>
           <input nz-input [(ngModel)]="basicInfo[applicantNo == 1 ? 'PAN_NUMBER' : 'PAN_NUMBER' + applicantNo]"
-            placeholder="Enter PAN Number" style="width: calc(100% - 70px); text-transform: uppercase;"
+            mask="KKKKKNNNNK" [patterns]="panMaskPatterns" [hiddenInput]="true"
+            placeholder="Enter PAN Number" style="width: calc(100% - 70px);"
             maxlength="10" />
           <button nz-button (click)="verifyPan()" [nzLoading]="loadPanButton">Verify</button>
           <div nz-row *ngIf="aadhaarVerify.pan_history.IS_VERIFIED" class="success-tip">
@@ -172,12 +171,13 @@
             </div>
           </div>
         </nz-input-group>
+        <div *ngIf="docFormatHint('PAN', basicInfo[applicantNo == 1 ? 'PAN_NUMBER' : 'PAN_NUMBER' + applicantNo]) as hint" class="doc-format-error">{{ hint }}</div>
       </nz-form-item>
       <nz-form-item>
         <nz-form-label>Driving License</nz-form-label>
         <nz-input-group nzCompact>
-          <input nz-input [(ngModel)]="aadhaarVerify.license_history.LICENSE_NUMBER"
-            placeholder="Enter Driving License Number" style="width: calc(100% - 70px);" />
+          <input nz-input [(ngModel)]="basicInfo['LICENSE_NO_' + applicantNo]"
+            maxlength="15" placeholder="Enter Driving License Number" style="width: calc(100% - 70px);" />
           <button nz-button (click)="verifyLicense()" [nzLoading]="loadLicenseButton">Verify</button>
           <div nz-row *ngIf="aadhaarVerify.license_history.IS_VERIFIED" class="success-tip">
             <div nz-col nzSpan="24">
@@ -186,11 +186,12 @@
             </div>
           </div>
         </nz-input-group>
+        <div *ngIf="docFormatHint('DRIVING_LICENSE', basicInfo['LICENSE_NO_' + applicantNo]) as hint" class="doc-format-error">{{ hint }}</div>
       </nz-form-item>
       <nz-form-item>
         <nz-form-label>Voter ID</nz-form-label>
         <nz-input-group nzCompact>
-          <input nz-input [(ngModel)]="aadhaarVerify.voter_history.EPIC_NO" placeholder="Enter Voter ID"
+          <input nz-input [(ngModel)]="basicInfo['VOTER_ID_' + applicantNo]" maxlength="10" placeholder="Enter Voter ID"
             style="width: calc(100% - 70px);" />
           <button nz-button (click)="verifyVoterID()" [nzLoading]="loadVoterButton">Verify</button>
           <div nz-row *ngIf="aadhaarVerify.voter_history.IS_VERIFIED" class="success-tip">
@@ -200,11 +201,12 @@
             </div>
           </div>
         </nz-input-group>
+        <div *ngIf="docFormatHint('VOTER_ID', basicInfo['VOTER_ID_' + applicantNo]) as hint" class="doc-format-error">{{ hint }}</div>
       </nz-form-item>
       <nz-form-item>
         <nz-form-label>Passport</nz-form-label>
         <nz-input-group nzCompact>
-          <input nz-input placeholder="Enter Passport ID" style="width: calc(100% - 70px);" />
+          <input nz-input [(ngModel)]="basicInfo['PASSPORT_NO_' + applicantNo]" maxlength="8" placeholder="Enter Passport ID" style="width: calc(100% - 70px);" />
           <button nz-button>Verify</button>
           <div nz-row *ngIf="false" class="success-tip">
             <div nz-col nzSpan="24">
@@ -213,6 +215,7 @@
             </div>
           </div>
         </nz-input-group>
+        <div *ngIf="docFormatHint('PASSPORT', basicInfo['PASSPORT_NO_' + applicantNo]) as hint" class="doc-format-error">{{ hint }}</div>
       </nz-form-item>
     </div>
   </div>

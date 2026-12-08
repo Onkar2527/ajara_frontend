@@ -5,6 +5,7 @@ import { ApiService } from 'src/app/service/api.service';
 import { ApplicantTabsComponent } from '../applicant/applicant-tabs/applicant-tabs.component';
 import { NzDrawerRef, NzDrawerService } from 'ng-zorro-antd/drawer';
 import { BasicInfo } from 'src/app/models/basicInfo';
+import { ageFromDob } from 'src/app/models/dob';
 
 @Component({
   selector: 'app-applicant-details',
@@ -43,6 +44,21 @@ export class ApplicantDetailsComponent implements OnInit {
 
   }
 
+  // Basic details is the only source for "is minor": an applicant is minor when the DOB saved there gives an age under 18.
+  // The switch on this screen is read-only and only shows that result.
+  syncMinorFromBasicDetails(data: PersonalInfo) {
+    if (!data || !data.APPLICANT_ID) return;
+    this.api.getBasic(data.APPLICANT_ID).subscribe({
+      next: (res) => {
+        if (res['code'] != 200 || !res['data'] || res['data'].length === 0) return;
+        const applicants: any[] = Array.isArray(res['data'][0].applicants) ? res['data'][0].applicants : [];
+        const holder = applicants.find((a, idx) => Number(a.APPLICANT_NO ?? idx + 1) == Number(data.APPLICANT_NO));
+        const age = ageFromDob(holder?.DOB);
+        this.personalInfo.IS_MINOR = age !== null && age < 18;
+      },
+    });
+  }
+
   convertToNumber() {
     const addrKeys = [
       'CURRENT_AREA', 'PERMANENT_AREA', 'CURRENT_CITY', 'PERMANENT_CITY',
@@ -62,6 +78,7 @@ export class ApplicantDetailsComponent implements OnInit {
     this.personalInfo = data;
 
     this.convertToNumber();
+    this.syncMinorFromBasicDetails(data);
 
     let ROLE_ID = Number(sessionStorage.getItem('ROLE_ID'));
 
