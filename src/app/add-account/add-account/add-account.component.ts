@@ -546,8 +546,8 @@ export class AddAccountComponent implements OnInit, OnDestroy {
 
           else if (this.selectedIndex == 3) {
             this.applicantDetail.APPLICANT_ID = this.APPLICANT_ID;
+            this.applicantDetail.basicInfo = this.personalComp?.basicInfo || this.BasicInfo;
             this.applicantDetail.getAllApplicant();
-            this.applicantDetail.basicInfo = this.BasicInfo;
             this.Tabs[3].disabled = true;
             this.Tabs[4].disabled = false;
             this.selectedIndex++;
@@ -626,8 +626,8 @@ export class AddAccountComponent implements OnInit, OnDestroy {
 
           else if (this.selectedIndex == 3) {
             this.applicantDetail.APPLICANT_ID = this.APPLICANT_ID;
+            this.applicantDetail.basicInfo = this.personalComp?.basicInfo || this.BasicInfo;
             this.applicantDetail.getAllApplicant();
-            this.applicantDetail.basicInfo = this.BasicInfo;
             this.Tabs[3].disabled = true;
             this.Tabs[4].disabled = false;
             this.selectedIndex++;
@@ -760,8 +760,8 @@ export class AddAccountComponent implements OnInit, OnDestroy {
                 this.Tabs[4].disabled = false;
                 this.updateTabsProvided(this.selectedIndex);
                 this.applicantDetail.APPLICANT_ID = this.APPLICANT_ID;
+                this.applicantDetail.basicInfo = this.personalComp?.basicInfo || this.BasicInfo;
                 this.applicantDetail.getAllApplicant();
-                this.applicantDetail.basicInfo = this.BasicInfo;
                 this.loadSaveButton = false;
                 resolve();
               } else {
@@ -1054,8 +1054,8 @@ export class AddAccountComponent implements OnInit, OnDestroy {
       this.Tabs[3].disabled = true;
       this.Tabs[4].disabled = false;
       this.applicantDetail.APPLICANT_ID = this.APPLICANT_ID;
+      this.applicantDetail.basicInfo = this.personalComp?.basicInfo || this.BasicInfo;
       this.applicantDetail.getAllApplicant();
-      this.applicantDetail.basicInfo = this.BasicInfo;
       this.nextTab_noaction(this.selectedIndex);
       this.loadSaveButton = false;
 

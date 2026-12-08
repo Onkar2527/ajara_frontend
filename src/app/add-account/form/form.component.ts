@@ -775,12 +775,21 @@ export class FormComponent implements OnInit, AfterViewInit {
     return nominee;
   }
 
+  private filterByActiveApplicants<T>(rows: T[]): T[] {
+    const list = Array.isArray(rows) ? rows : [];
+    const maxApplicants = Number(this.basicInfo?.NO_OF_APPLICANT || 0);
+    return (maxApplicants > 0
+      ? list.filter((r: any) => !r?.APPLICANT_NO || Number(r.APPLICANT_NO) <= maxApplicants)
+      : list
+    ).sort((a: any, b: any) => Number((a as any)?.APPLICANT_NO || 0) - Number((b as any)?.APPLICANT_NO || 0));
+  }
+
   getApplicantPersonal() {
     let applicantPersonal: Subject<any> = new Subject();
     this.api.getAllAplicant(this.APPLICANT_ID).subscribe({
       next: (res) => {
         if (res['code'] == 200 && res['data'].length > 0) {
-          this.ApplicantPersonal = res['data'];
+          this.ApplicantPersonal = this.filterByActiveApplicants(res['data']);
           console.log("applicant personal:", this.ApplicantPersonal);
           this.getOVD();
           applicantPersonal.next(200);
@@ -804,7 +813,7 @@ export class FormComponent implements OnInit, AfterViewInit {
     this.api.getAllFinancial(this.APPLICANT_ID).subscribe({
       next: (res) => {
         if (res['code'] == 200 && res['data'].length > 0) {
-          this.ApplicantFinancial = res['data'];
+          this.ApplicantFinancial = this.filterByActiveApplicants(res['data']);
           console.log("applicant financial:", this.ApplicantFinancial);
           applicantFinancial.next(200);
         }
@@ -827,7 +836,7 @@ export class FormComponent implements OnInit, AfterViewInit {
     this.api.getAllProperty(this.APPLICANT_ID).subscribe({
       next: (res) => {
         if (res['code'] == 200 && res['data'].length > 0) {
-          this.ApplicantProperty = res['data'];
+          this.ApplicantProperty = this.filterByActiveApplicants(res['data']);
           console.log("applicant property:", this.ApplicantProperty);
           applicantProperty.next(200);
         }
@@ -896,7 +905,7 @@ export class FormComponent implements OnInit, AfterViewInit {
     this.api.getAllApplicantPhoto(this.APPLICANT_ID).subscribe({
       next: (res) => {
         if (res['code'] == 200 && res['data'].length > 0) {
-          this.ApplicantPhoto = res['data'];
+          this.ApplicantPhoto = this.filterByActiveApplicants(res['data']);
           applicantPhoto.next(200);
         }
         else {
@@ -920,7 +929,7 @@ export class FormComponent implements OnInit, AfterViewInit {
     this.api.getDocument(this.APPLICANT_ID, null).subscribe({
       next: (res) => {
         if (200 == res.code && res.data.length > 0) {
-          this.documentData = res.data;
+          this.documentData = this.filterByActiveApplicants(res.data);
           const maxApplicants = Math.max(this.ApplicantPersonal ? this.ApplicantPersonal.length : 1, 1);
           this.PHOTOS = new Array(maxApplicants).fill('');
           this.SIGNATURES = new Array(maxApplicants).fill('');

@@ -127,25 +127,91 @@ export class PersonalComponent implements OnInit {
     });
   }
 
-  removeApplicant(applicantNo: number) {
-    if (this.isGuardian && applicantNo === 2) {
-      this.isGuardian = false;
-    }
-    this.applicants.splice(this.applicants.indexOf(applicantNo), 1);
-    this.basicInfo.NO_OF_APPLICANT--;
-    // Clean up data for the removed applicant
+  private readonly applicantSlotFields = [
+    'CUSTOMER_ID', 'CKYC_NUMBER', 'VOTER_ID', 'LICENSE_NO', 'PASSPORT_NO',
+    'AADHAAR_NO', 'DOB', 'GENDER', 'MOBILE', 'AGE', 'OTP_AUTH',
+    'IS_OLD_CUSTOMER', 'CUSTOMER_TYPE', 'IS_CONSTITUENT',
+    'DOCUMENTS_AUTHORITY', 'DOCUMENTS_ISSUE_PLACE',
+    'CBS_APPLICANT_DATA', 'CBS_KYC_IMAGES', 'CBS_ANNUAL_INCOME',
+    'CBS_ADDR_PROMISE', 'IS_FROZEN_CUSTOMER', 'FROZEN_CUST_ID', 'CBS_VERIFIED_CUST_ID'
+  ];
+
+  private clearApplicantSlot(slot: number) {
+    if (!this.basicInfo || slot < 2) return;
     for (const key in this.basicInfo) {
-      if (key.endsWith(`_${applicantNo}`)) {
+      if (key.endsWith(`_${slot}`)) {
         delete this.basicInfo[key];
       }
     }
+    delete this.basicInfo[`APPLICANT${slot}_FIRST_NAME`];
+    delete this.basicInfo[`APPLICANT${slot}_MIDDLE_NAME`];
+    delete this.basicInfo[`APPLICANT${slot}_LAST_NAME`];
+    delete this.basicInfo[`PAN_NUMBER${slot}`];
+    delete this.basicInfo[`AADHAAR_NUMBER${slot}`];
+  }
+
+  private moveApplicantSlot(fromSlot: number, toSlot: number) {
+    if (!this.basicInfo || fromSlot === toSlot || fromSlot < 2 || toSlot < 2) return;
+    this.clearApplicantSlot(toSlot);
+    for (const prefix of this.applicantSlotFields) {
+      const srcKey = `${prefix}_${fromSlot}`;
+      if (Object.prototype.hasOwnProperty.call(this.basicInfo, srcKey)) {
+        this.basicInfo[`${prefix}_${toSlot}`] = this.basicInfo[srcKey];
+      }
+    }
+    for (const suffix of ['FIRST_NAME', 'MIDDLE_NAME', 'LAST_NAME']) {
+      const srcKey = `APPLICANT${fromSlot}_${suffix}`;
+      if (Object.prototype.hasOwnProperty.call(this.basicInfo, srcKey)) {
+        this.basicInfo[`APPLICANT${toSlot}_${suffix}`] = this.basicInfo[srcKey];
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(this.basicInfo, `PAN_NUMBER${fromSlot}`)) {
+      this.basicInfo[`PAN_NUMBER${toSlot}`] = this.basicInfo[`PAN_NUMBER${fromSlot}`];
+    }
+    if (Object.prototype.hasOwnProperty.call(this.basicInfo, `AADHAAR_NUMBER${fromSlot}`)) {
+      this.basicInfo[`AADHAAR_NUMBER${toSlot}`] = this.basicInfo[`AADHAAR_NUMBER${fromSlot}`];
+    }
+  }
+
+  removeApplicant(applicantNo: number) {
+    const idx = this.applicants.indexOf(applicantNo);
+    if (idx === -1) return;
+
+    if (this.isGuardian && applicantNo === 2) {
+      this.isGuardian = false;
+    }
+
+    const prevCount = Math.max(Number(this.basicInfo.NO_OF_APPLICANT || this.applicants.length), this.applicants.length);
+    for (let slot = applicantNo + 1; slot <= prevCount; slot++) {
+      this.moveApplicantSlot(slot, slot - 1);
+    }
+    this.clearApplicantSlot(prevCount);
+
+    this.basicInfo.NO_OF_APPLICANT = Math.max(1, prevCount - 1);
+    if (this.basicInfo.NO_OF_APPLICANT <= 1) {
+      this.basicInfo.IS_JOINT = false;
+    }
+    if (Array.isArray(this.basicInfo['applicants'])) {
+      this.basicInfo['applicants'] = this.basicInfo['applicants'].slice(0, this.basicInfo.NO_OF_APPLICANT);
+    }
+    this.updateApplicants();
   }
 
   getBasicInfo() {
     this.api.getBasic(this.APPLICANT_ID).subscribe({
       next: (res) => {
         if (res['code'] == 200 && res['data'].length > 0) {
-          this.basicInfo = res['data'][0];
+          const fresh = res['data'][0];
+          if (this.basicInfo && typeof this.basicInfo === 'object') {
+            for (const key of Object.keys(this.basicInfo)) {
+              if (!(key in fresh)) {
+                delete this.basicInfo[key];
+              }
+            }
+            Object.assign(this.basicInfo, fresh);
+          } else {
+            this.basicInfo = fresh;
+          }
           if (this.basicInfo['APPLICANTS_DATA']) {
             let applicants = this.basicInfo['APPLICANTS_DATA'];
             if (typeof applicants === 'string') {
@@ -573,6 +639,22 @@ export class PersonalComponent implements OnInit {
         }
 
         const dataToSend: any = { ...this.basicInfo, applicants: applicantsData };
+        for (let i = this.basicInfo.NO_OF_APPLICANT + 1; i <= 4; i++) {
+          for (const prefix of this.applicantSlotFields) {
+            dataToSend[`${prefix}_${i}`] = null;
+          }
+          dataToSend[`APPLICANT${i}_FIRST_NAME`] = null;
+          dataToSend[`APPLICANT${i}_MIDDLE_NAME`] = null;
+          dataToSend[`APPLICANT${i}_LAST_NAME`] = null;
+          dataToSend[`PAN_NUMBER${i}`] = null;
+          dataToSend[`AADHAAR_NUMBER${i}`] = null;
+        }
+        if (!this.basicInfo.IS_MINOR) {
+          dataToSend['MINOR_DOB'] = null;
+          dataToSend['GUARDIAN_NAME'] = null;
+          dataToSend['RELATION_WITH_MINOR'] = null;
+          dataToSend['GUARDIAN_DOB'] = null;
+        }
         for (let i = 1; i <= 4; i++) {
           delete dataToSend[`CBS_KYC_IMAGES_${i}`];
           delete dataToSend[`CBS_ANNUAL_INCOME_${i}`];

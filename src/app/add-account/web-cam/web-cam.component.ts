@@ -43,6 +43,7 @@ export class WebCamComponent implements OnInit {
   showCamera: boolean = false;
   showImage: boolean = false;
   ApplicantData: ImageData[] = [];
+  private allApplicantPhotos: ImageData[] = [];
   ImageData: Documents = new Documents();
   @Input() APPLICANT_ID!: number;
   @Input() basicInfo!: BasicInfo;
@@ -66,7 +67,7 @@ export class WebCamComponent implements OnInit {
         next: (res) => {
           if (res['code'] == 200 && res['data'].length > 0) {
             this.basicInfo = res['data'][0];
-            this.syncApplicantNames();
+            this.filterAndSyncApplicants();
           }
         }
       });
@@ -111,11 +112,21 @@ export class WebCamComponent implements OnInit {
     this.api.getAllApplicantPhoto(this.APPLICANT_ID).subscribe({
       next: (res) => {
         if (res['code'] == 200) {
-          this.ApplicantData = res['data'];
-          this.syncApplicantNames();
+          this.allApplicantPhotos = Array.isArray(res['data']) ? res['data'] : [];
+          this.filterAndSyncApplicants();
         }
       }
     })
+  }
+
+  private filterAndSyncApplicants() {
+    const maxApplicants = Number(this.basicInfo?.NO_OF_APPLICANT || 0);
+    const source = this.allApplicantPhotos;
+    this.ApplicantData = (maxApplicants > 0
+      ? source.filter((a: any) => !a?.APPLICANT_NO || Number(a.APPLICANT_NO) <= maxApplicants)
+      : [...source]
+    ).sort((a: any, b: any) => Number(a?.APPLICANT_NO || 0) - Number(b?.APPLICANT_NO || 0));
+    this.syncApplicantNames();
   }
 
   syncApplicantNames() {

@@ -288,7 +288,12 @@ export class ApplicantDetailsComponent implements OnInit {
     this.api.getAllAplicant(this.APPLICANT_ID).subscribe({
       next: (res) => {
         if (res['code'] == 200) {
-          this.ApplicantData = res['data'];
+          const rows: PersonalInfo[] = Array.isArray(res['data']) ? res['data'] : [];
+          const maxApplicants = Number(this.basicInfo?.NO_OF_APPLICANT || 0);
+          this.ApplicantData = (maxApplicants > 0
+            ? rows.filter((r: any) => !r.APPLICANT_NO || Number(r.APPLICANT_NO) <= maxApplicants)
+            : rows
+          ).sort((a: any, b: any) => Number(a.APPLICANT_NO || 0) - Number(b.APPLICANT_NO || 0));
         }
       }
     })

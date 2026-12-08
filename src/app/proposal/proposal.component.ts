@@ -619,6 +619,12 @@ export class ProposalComponent implements OnInit {
     return false;
   }
 
+  getTotalApplicants(): number {
+    const liveCount = Number(this.addAccountComp?.personalComp?.basicInfo?.NO_OF_APPLICANT);
+    if (liveCount > 0) return liveCount;
+    return Number(this.drawerDraftData?.NO_OF_APPLICANT || this.basicInfo?.NO_OF_APPLICANT || 1);
+  }
+
   async saveANext() {
     this.loadSaveButton = true;
     try {
@@ -639,7 +645,7 @@ export class ProposalComponent implements OnInit {
         await this.addAccountComp.saveANext();
       }
       else {
-        const totalApplicants = (this.drawerDraftData && this.drawerDraftData.NO_OF_APPLICANT) || (this.basicInfo && this.basicInfo.NO_OF_APPLICANT) || 1;
+        const totalApplicants = this.getTotalApplicants();
         const isFirstMinor = this.isFirstApplicantMinor();
         const requiredDocCount = (totalApplicants * 4) - (isFirstMinor ? 1 : 0);
         await new Promise<void>((resolve, reject) => {
@@ -687,7 +693,7 @@ export class ProposalComponent implements OnInit {
   }
 
   velidateDocument(docArray: Documents[]) {
-    const totalApplicants = (this.drawerDraftData && this.drawerDraftData.NO_OF_APPLICANT) || (this.basicInfo && this.basicInfo.NO_OF_APPLICANT) || 1;
+    const totalApplicants = this.getTotalApplicants();
     const isFirstMinor = this.isFirstApplicantMinor();
 
     for (let appNo = 1; appNo <= totalApplicants; appNo++) {
@@ -833,7 +839,7 @@ export class ProposalComponent implements OnInit {
   }
 
   velidateDocChacker(docArray: Documents[], role: 'C' | 'V') {
-    const totalApplicants = (this.drawerDraftData && this.drawerDraftData.NO_OF_APPLICANT) || (this.basicInfo && this.basicInfo.NO_OF_APPLICANT) || 1;
+    const totalApplicants = this.getTotalApplicants();
     const isFirstMinor = this.isFirstApplicantMinor();
 
     for (let appNo = 1; appNo <= totalApplicants; appNo++) {
