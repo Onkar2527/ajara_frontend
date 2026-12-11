@@ -82,6 +82,7 @@ import { DashboardComponent } from './dashboard/dashboard.component';
 import { OvdHitsComponent } from './admin-panel/dashboard-modules/ovd-hits/ovd-hits.component';
 import { PasswordManagerComponent } from './admin-panel/password-manager/password-manager.component';
 import { PasswordChangeComponent } from './login/password-change/password-change.component';
+import { ForgotPasswordComponent } from './login/forgot-password/forgot-password.component';
 import { PasswordPolicyManagerComponent } from './admin-panel/password-manager/password-policy-manager/password-policy-manager.component';
 import { ReportComponent } from './admin-panel/report/report.component';
 import { MainReportComponent } from './admin-panel/report/main-report/main-report.component';
@@ -123,6 +124,7 @@ registerLocaleData(en);
     OvdHitsComponent,
     PasswordManagerComponent,
     PasswordChangeComponent,
+    ForgotPasswordComponent,
     PasswordPolicyManagerComponent,
     ReportComponent,
     MainReportComponent

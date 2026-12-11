@@ -1,6 +1,7 @@
 import { Component, EventEmitter, HostListener, OnInit, Output } from '@angular/core';
 import { Router } from '@angular/router';
 import { NzNotificationService } from 'ng-zorro-antd/notification';
+import { environment } from '../../environments/environment';
 import { SessionUserDetails } from '../common_modules/session_storage/SessionUserDetails';
 import { ApiService } from '../service/api.service';
 
@@ -14,6 +15,7 @@ export class LoginComponent implements OnInit {
 
   @Output() logined = new EventEmitter<boolean>();
   @Output() passwordReset = new EventEmitter<boolean>();
+  @Output() forgotPassword = new EventEmitter<boolean>();
 
   USER_NAME = '';
   PASSWORD = '';
@@ -26,6 +28,8 @@ export class LoginComponent implements OnInit {
 
   passwordVisible = false;
 
+  isForgotPasswordEnabled: boolean = false;
+
   constructor(private api: ApiService, private router: Router, private message: NzNotificationService) { }
 
   @HostListener('window:resize', ['$event'])
@@ -37,6 +41,25 @@ export class LoginComponent implements OnInit {
     this.isLogedIn = false;
     this.checkScreenSize();
     this.getPasswordPolicy();
+    this.loadForgotPasswordStatus();
+  }
+
+  loadForgotPasswordStatus(): void {
+    if (!environment.enableForgotPassword) {
+      this.isForgotPasswordEnabled = false;
+      return;
+    }
+
+    this.api.getForgotPasswordStatus().subscribe({
+      next: (res) => {
+        this.isForgotPasswordEnabled = Boolean(
+          res && res['code'] == 200 && res['ENABLE_FORGOT_PASSWORD']
+        );
+      },
+      error: () => {
+        this.isForgotPasswordEnabled = false;
+      }
+    });
   }
 
   getPasswordPolicy() {
@@ -118,6 +141,13 @@ export class LoginComponent implements OnInit {
 
   passwordResetFn() {
     this.passwordReset.emit(true);
+  }
+
+  forgotPasswordFn() {
+    if (!this.isForgotPasswordEnabled) {
+      return;
+    }
+    this.forgotPassword.emit(true);
   }
 
 }

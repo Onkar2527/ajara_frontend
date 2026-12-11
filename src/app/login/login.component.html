@@ -36,12 +36,14 @@
                 <button nz-button class="login-form-button login-form-margin" [nzType]="'primary'"
                     [nzLoading]="isloginSpinning" (click)="login()">Log in</button>
 
-                <div nz-row>
-                    <div nz-col nzSpan="24">
-                        <button nz-button nzType="link" (click)="passwordResetFn()">Reset Password</button>
+                <div nz-row class="login-links-row">
+                    <div nz-col [nzSpan]="isForgotPasswordEnabled ? 12 : 24">
+                        <button nz-button nzType="link" type="button" (click)="passwordResetFn()">Reset Password</button>
+                    </div>
+                    <div nz-col nzSpan="12" *ngIf="isForgotPasswordEnabled">
+                        <button nz-button nzType="link" type="button" (click)="forgotPasswordFn()">Forgot Password?</button>
                     </div>
                 </div>
-
 
             </div>
 
@@ -99,9 +101,12 @@
                     </nz-form-item>
 
 
-                    <div nz-row>
-                        <div nz-col nzSpan="24">
-                            <button nz-button nzType="link" (click)="passwordResetFn()">Reset Password</button>
+                    <div nz-row class="login-links-row">
+                        <div nz-col [nzSpan]="isForgotPasswordEnabled ? 12 : 24">
+                            <button nz-button nzType="link" type="button" (click)="passwordResetFn()">Reset Password</button>
+                        </div>
+                        <div nz-col nzSpan="12" *ngIf="isForgotPasswordEnabled">
+                            <button nz-button nzType="link" type="button" (click)="forgotPasswordFn()">Forgot Password?</button>
                         </div>
                     </div>
 

@@ -69,9 +69,13 @@
   </div>
 </ng-template>
 
-<app-login *ngIf="route == 'login'" (logined)="login()" (passwordReset)="passwordReset()"></app-login>
+<app-login *ngIf="route == 'login'" (logined)="login()" (passwordReset)="passwordReset()" (forgotPassword)="forgotPassword()"></app-login>
 
 
 <div *ngIf="route == 'passReset'" style="width:100%">
   <app-password-change (passwordResetEvent)="gotoLogin()"></app-password-change>
+</div>
+
+<div *ngIf="route == 'forgotPassword'" style="width:100%">
+  <app-forgot-password (forgotPasswordEvent)="gotoLogin()"></app-forgot-password>
 </div>

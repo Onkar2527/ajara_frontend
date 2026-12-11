@@ -74,6 +74,11 @@ export class AppComponent implements OnInit {
     this.router.navigate(['reset-password'])
   }
 
+  forgotPassword() {
+    this.route = 'forgotPassword';
+    this.router.navigate(['forgot-password']);
+  }
+
   gotoLogin() {
     this.router.navigate(['login']);
     this.route = 'login';

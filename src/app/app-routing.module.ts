@@ -6,6 +6,7 @@ import { MastersComponent } from './admin-panel/masters/masters.component';
 import { DashboardComponent } from './dashboard/dashboard.component';
 import { PasswordManagerComponent } from './admin-panel/password-manager/password-manager.component';
 import { PasswordChangeComponent } from './login/password-change/password-change.component';
+import { ForgotPasswordComponent } from './login/forgot-password/forgot-password.component';
 import { ReportComponent } from './admin-panel/report/report.component';
 
 
@@ -17,6 +18,7 @@ const routes: Routes = [
   { path: 'dashboard', component: DashboardComponent },
   { path: 'password-manager', component: PasswordManagerComponent },
   { path: "reset-password", component: PasswordChangeComponent },
+  { path: "forgot-password", component: ForgotPasswordComponent },
   { path: "report", component: ReportComponent },
 ];
 

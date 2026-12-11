@@ -1532,6 +1532,45 @@ export class ApiService implements HttpInterceptor {
     );
   }
 
+  getForgotPasswordStatus(): Observable<any> {
+    return this.httpClient.get<any>(
+      this.baseUrl + 'user/get-forgot-password-status',
+      this.optionMain
+    );
+  }
+
+  forgotPasswordSendOtp(identifier: string): Observable<any> {
+    return this.httpClient.post<any>(
+      this.baseUrl + 'user/forgot-password/send-otp',
+      { identifier },
+      this.optionMain
+    );
+  }
+
+  forgotPasswordVerifyOtp(identifier: string, otp: string): Observable<any> {
+    return this.httpClient.post<any>(
+      this.baseUrl + 'user/forgot-password/verify-otp',
+      { identifier, OTP: otp },
+      this.optionMain
+    );
+  }
+
+  forgotPasswordReset(
+    username: string,
+    resetToken: string,
+    newPassword: string
+  ): Observable<any> {
+    return this.httpClient.post<any>(
+      this.baseUrl + 'user/forgot-password/reset',
+      {
+        USER_NAME: username,
+        RESET_TOKEN: resetToken,
+        NEW_PASSWORD: newPassword,
+      },
+      this.optionMain
+    );
+  }
+
 
   getAllReports() {
     let data = {}; // body empty आहे कारण list फक्त fetch करायची आहे
