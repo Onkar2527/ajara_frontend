@@ -1,0 +1,217 @@
+<div nz-row>
+  <div nz-col nzSpan="3"></div>
+  <div nz-col nzSpan="18">
+    <div class="address-box">
+      <h2 class="page-title">ADDRESS MASTER</h2>
+      <nz-divider></nz-divider>
+
+      <form nz-form>
+        <div nz-row [nzGutter]="16">
+          <div nz-col nzSpan="12">
+            <nz-form-item>
+              <nz-form-label [nzNoColon]="true">Select State (Quick Fill)</nz-form-label>
+              <nz-form-control>
+                <nz-select
+                  name="stateSelect"
+                  nzShowSearch
+                  nzAllowClear
+                  nzPlaceHolder="Select State to auto-fill code"
+                  [(ngModel)]="selectedStateCode"
+                  (ngModelChange)="onStateSelect($event)"
+                  [nzLoading]="statesLoading"
+                  style="width: 100%;"
+                >
+                  <nz-option
+                    *ngFor="let state of statesList"
+                    [nzValue]="state.STATEID"
+                    [nzLabel]="state.STATEDESC + ' (' + state.STATEID + ')'"
+                  ></nz-option>
+                </nz-select>
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+
+          <div nz-col nzSpan="12">
+            <nz-form-item>
+              <nz-form-label [nzNoColon]="true" nzRequired>State Code</nz-form-label>
+              <nz-form-control>
+                <input
+                  nz-input
+                  name="statecode"
+                  placeholder="Enter State Code"
+                  [(ngModel)]="formData.STATEID"
+                />
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+        </div>
+
+        <div nz-row [nzGutter]="16">
+          <div nz-col nzSpan="12">
+            <nz-form-item>
+              <nz-form-label [nzNoColon]="true" nzRequired>District Code</nz-form-label>
+              <nz-form-control>
+                <input
+                  nz-input
+                  name="districtcode"
+                  placeholder="Enter District Code"
+                  [(ngModel)]="formData.DISTRICTID"
+                />
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+
+          <div nz-col nzSpan="12">
+            <nz-form-item>
+              <nz-form-label [nzNoColon]="true" nzRequired>District Name</nz-form-label>
+              <nz-form-control>
+                <input
+                  nz-input
+                  name="districtname"
+                  placeholder="Enter District Name"
+                  [(ngModel)]="formData.DISTRICTDESC"
+                />
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+        </div>
+
+        <div nz-row [nzGutter]="16">
+          <div nz-col nzSpan="12">
+            <nz-form-item>
+              <nz-form-label [nzNoColon]="true" nzRequired>Taluka Code</nz-form-label>
+              <nz-form-control>
+                <input
+                  nz-input
+                  name="talukacode"
+                  placeholder="Enter Taluka Code"
+                  [(ngModel)]="formData.TALUKAID"
+                />
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+
+          <div nz-col nzSpan="12">
+            <nz-form-item>
+              <nz-form-label [nzNoColon]="true" nzRequired>Taluka Name</nz-form-label>
+              <nz-form-control>
+                <input
+                  nz-input
+                  name="talukaname"
+                  placeholder="Enter Taluka Name"
+                  [(ngModel)]="formData.TALUKADESC"
+                />
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+        </div>
+
+        <div nz-row [nzGutter]="16">
+          <div nz-col nzSpan="12">
+            <nz-form-item>
+              <nz-form-label [nzNoColon]="true" nzRequired>City Code</nz-form-label>
+              <nz-form-control>
+                <input
+                  nz-input
+                  name="citycode"
+                  placeholder="Enter City Code"
+                  [(ngModel)]="formData.CITYID"
+                />
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+
+          <div nz-col nzSpan="12">
+            <nz-form-item>
+              <nz-form-label [nzNoColon]="true" nzRequired>City Name</nz-form-label>
+              <nz-form-control>
+                <input
+                  nz-input
+                  name="cityname"
+                  placeholder="Enter City Name"
+                  [(ngModel)]="formData.CITYDESC"
+                />
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+        </div>
+
+        <div nz-row [nzGutter]="16">
+          <div nz-col nzSpan="12">
+            <nz-form-item>
+              <nz-form-label [nzNoColon]="true" nzRequired>Area Code</nz-form-label>
+              <nz-form-control>
+                <input
+                  nz-input
+                  name="areacode"
+                  placeholder="Enter Area Code"
+                  [(ngModel)]="formData.AREAID"
+                />
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+
+          <div nz-col nzSpan="12">
+            <nz-form-item>
+              <nz-form-label [nzNoColon]="true" nzRequired>Area Name</nz-form-label>
+              <nz-form-control>
+                <input
+                  nz-input
+                  name="areaname"
+                  placeholder="Enter Area Name"
+                  [(ngModel)]="formData.AREADESC"
+                />
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+        </div>
+
+        <div nz-row>
+          <div nz-col nzSpan="24" class="action-row">
+            <button nz-button nzType="default" type="button" (click)="resetForm()" style="margin-right: 8px;">
+              Reset
+            </button>
+            <button nz-button nzType="primary" type="button" [nzLoading]="isSubmitting" (click)="onSubmit()">
+              Save
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div nz-col nzSpan="3"></div>
+</div>
+
+<nz-modal
+  [nzTitle]="isSubmitting ? 'Please Wait' : (isSucceed ? 'Success' : 'Failed')"
+  [(nzVisible)]="isModalVisible"
+  [nzFooter]="null"
+  [nzClosable]="!isSubmitting"
+  [nzMaskClosable]="false"
+  (nzOnCancel)="closeModal()"
+>
+  <ng-container *nzModalContent>
+    <div class="modal-body">
+      <nz-spin *ngIf="isSubmitting" nzSimple></nz-spin>
+      <i *ngIf="isSucceed" nz-icon nzType="check-circle" nzTheme="outline" class="status-icon success-icon"></i>
+      <i *ngIf="isFailed" nz-icon nzType="close-circle" nzTheme="outline" class="status-icon error-icon"></i>
+
+      <div class="status-text">
+        <h4 *ngIf="isSubmitting">Please wait while we are adding information in the system...</h4>
+        <h4 *ngIf="isSucceed">Information processed successfully.</h4>
+        <h4 *ngIf="isFailed">{{ errorMessage || 'Failed to add information.' }}</h4>
+
+        <div *ngIf="isSucceed && insertStatus" class="status-summary">
+          <p>District: <strong>{{ insertStatus.isDistrictInserted ? 'Added' : 'Already exists' }}</strong></p>
+          <p>Taluka: <strong>{{ insertStatus.isTalukaInserted ? 'Added' : 'Already exists' }}</strong></p>
+          <p>City: <strong>{{ insertStatus.isCityInserted ? 'Added' : 'Already exists' }}</strong></p>
+          <p>Area: <strong>{{ insertStatus.isAreaInserted ? 'Added' : 'Already exists' }}</strong></p>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button nz-button nzType="primary" [disabled]="isSubmitting" (click)="closeModal()">Close</button>
+      </div>
+    </div>
+  </ng-container>
+</nz-modal>

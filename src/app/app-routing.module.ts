@@ -8,6 +8,8 @@ import { PasswordManagerComponent } from './admin-panel/password-manager/passwor
 import { PasswordChangeComponent } from './login/password-change/password-change.component';
 import { ForgotPasswordComponent } from './login/forgot-password/forgot-password.component';
 import { ReportComponent } from './admin-panel/report/report.component';
+import { AdminGuard } from './admin.guard';
+import { AddressMasterComponent } from './admin-panel/address-master/address-master.component';
 
 
 const routes: Routes = [
@@ -17,6 +19,7 @@ const routes: Routes = [
   { path: 'masters', component: MastersComponent },
   { path: 'dashboard', component: DashboardComponent },
   { path: 'password-manager', component: PasswordManagerComponent },
+  { path: 'address-master', component: AddressMasterComponent, canActivate: [AdminGuard] },
   { path: "reset-password", component: PasswordChangeComponent },
   { path: "forgot-password", component: ForgotPasswordComponent },
   { path: "report", component: ReportComponent },

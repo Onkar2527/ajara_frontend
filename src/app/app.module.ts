@@ -86,6 +86,7 @@ import { ForgotPasswordComponent } from './login/forgot-password/forgot-password
 import { PasswordPolicyManagerComponent } from './admin-panel/password-manager/password-policy-manager/password-policy-manager.component';
 import { ReportComponent } from './admin-panel/report/report.component';
 import { MainReportComponent } from './admin-panel/report/main-report/main-report.component';
+import { AddressMasterComponent } from './admin-panel/address-master/address-master.component';
 
 export const options: Partial<null | IConfig> | (() => Partial<IConfig>) = null;
 
@@ -127,7 +128,8 @@ registerLocaleData(en);
     ForgotPasswordComponent,
     PasswordPolicyManagerComponent,
     ReportComponent,
-    MainReportComponent
+    MainReportComponent,
+    AddressMasterComponent
   ],
   imports: [
     //System Imports

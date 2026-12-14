@@ -1593,4 +1593,17 @@ export class ApiService implements HttpInterceptor {
       this.optionMain,
     );
   }
+
+  createAddressMaster(data: any): Observable<any> {
+    const payload = {
+      ...data,
+      USER_ID: Number(sessionStorage.getItem('USER_ID')),
+      ROLE_ID: Number(sessionStorage.getItem('ROLE_ID')),
+    };
+    return this.httpClient.post<any>(
+      this.baseUrl + 'addressMaster/create',
+      payload,
+      this.optionMain
+    );
+  }
 }

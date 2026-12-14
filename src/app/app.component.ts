@@ -101,7 +101,8 @@ export class AppComponent implements OnInit {
     this.api.getUserRole(Number(this.userDetails.ROLE_ID)).subscribe({
       next: (res) => {
         if (res['code'] == 200 && res['data'].length > 0) {
-          this.userExtraInformation.ROLE = res['data'][0]['NAME']
+          this.userExtraInformation.ROLE = res['data'][0]['NAME'];
+          sessionStorage.setItem('ROLE_NAME', res['data'][0]['NAME'] || '');
         }
       }
     })
