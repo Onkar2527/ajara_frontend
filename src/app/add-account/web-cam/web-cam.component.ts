@@ -81,16 +81,16 @@ export class WebCamComponent implements OnInit {
 
   isDocumentMandatory(document: Documents): boolean {
     if (!document || !document.DOCUMENT_NAME) return false;
-    const name = document.DOCUMENT_NAME;
+    const name = document.DOCUMENT_NAME.trim();
     if (name === 'Applicant Photo' || name === 'Applicant Address Proof' || name === 'Applicant ID Proof') {
       return true;
     }
     if (name === 'Signature' || name === 'Sign' || name === 'Applicant Signature') {
-      const isFirstApplicant = (document.APPLICANT_NO == 1) || (!document.APPLICANT_NO && this.ApplicantDetails?.APPLICANT_NO == 1);
-      if (isFirstApplicant && this.isMinorApplicant()) {
-        return false;
+      const appNo = Number(document.APPLICANT_NO || this.ApplicantDetails?.APPLICANT_NO || 1);
+      if (this.isMinorApplicant()) {
+        return appNo !== 1;
       }
-      return true;
+      return appNo === 1;
     }
     return false;
   }
@@ -104,6 +104,19 @@ export class WebCamComponent implements OnInit {
     const age1 = Number(this.basicInfo['AGE_1']);
     if (age1 > 0 && age1 < 18) {
       return true;
+    }
+    const rawApps = (this.basicInfo as any)['APPLICANTS_DATA'];
+    if (rawApps) {
+      try {
+        const apps = typeof rawApps === 'string' ? JSON.parse(rawApps) : rawApps;
+        if (Array.isArray(apps) && apps.length > 0) {
+          const firstApp = apps[0];
+          const appMinor = firstApp['IS_MINOR'];
+          if (appMinor === true || appMinor === 1 || appMinor === '1' || (firstApp['AGE'] && Number(firstApp['AGE']) < 18)) {
+            return true;
+          }
+        }
+      } catch (e) { }
     }
     return false;
   }

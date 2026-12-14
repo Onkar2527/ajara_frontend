@@ -608,7 +608,8 @@ export class ProposalComponent implements OnInit {
           if (Array.isArray(apps) && apps.length > 0) {
             const firstApp = apps[0];
             const appMinor = firstApp['IS_MINOR'];
-            if (appMinor === true || appMinor === 1 || appMinor === '1' || (firstApp['AGE'] && Number(firstApp['AGE']) < 18)) {
+            const appAge = Number(firstApp['AGE']);
+            if (appMinor === true || appMinor === 1 || appMinor === '1' || appMinor === 'true' || (appAge > 0 && appAge < 18)) {
               return true;
             }
           }
@@ -623,6 +624,13 @@ export class ProposalComponent implements OnInit {
     const liveCount = Number(this.addAccountComp?.personalComp?.basicInfo?.NO_OF_APPLICANT);
     if (liveCount > 0) return liveCount;
     return Number(this.drawerDraftData?.NO_OF_APPLICANT || this.basicInfo?.NO_OF_APPLICANT || 1);
+  }
+
+  private isSignatureRequiredForApplicant(appNo: number, isFirstMinor: boolean): boolean {
+    if (isFirstMinor) {
+      return appNo !== 1;
+    }
+    return appNo === 1;
   }
 
   async saveANext() {
@@ -647,27 +655,27 @@ export class ProposalComponent implements OnInit {
       else {
         const totalApplicants = this.getTotalApplicants();
         const isFirstMinor = this.isFirstApplicantMinor();
-        const requiredDocCount = (totalApplicants * 4) - (isFirstMinor ? 1 : 0);
+        const isJointAccount = !isFirstMinor && totalApplicants > 1;
+        const requiredDocCount = isFirstMinor
+          ? (totalApplicants * 4) - 1
+          : isJointAccount
+            ? (totalApplicants * 3) + 1
+            : (totalApplicants * 4);
+        const missingDocMsg = isFirstMinor
+          ? 'Please Upload ID Proof, Address Proof, and Photo for minor applicant, and all required documents for other applicants.'
+          : isJointAccount
+            ? 'Please Upload ID Proof, Address Proof, Photo, and Sign for primary applicant, and ID Proof, Address Proof, and Photo for joint applicants.'
+            : 'Please Upload ID Proof, Address Proof, Photo, and Sign for all applicants.';
+
         await new Promise<void>((resolve, reject) => {
           this.api.getDocument(this.APPLICANT_ID, null).subscribe({
             next: async (res) => {
               try {
                 if (res['code'] == 200) {
-                  if (res['data'].length >= requiredDocCount) {
-                    if (this.velidateDocument(res['data'])) {
-                      await this.addAccountComp.saveANext();
-                    } else {
-                      const msg = isFirstMinor
-                        ? 'Please Upload ID Proof, Address Proof, and Photo for minor applicant, and all required documents for other applicants.'
-                        : 'Please Upload ID Proof, Address Proof, Photo, and Sign for all applicants.';
-                      this.message.error(msg, '');
-                    }
-                  }
-                  else {
-                    const msg = isFirstMinor
-                      ? 'Please Upload ID Proof, Address Proof, and Photo for minor applicant, and all required documents for other applicants.'
-                      : 'Please Upload ID Proof, Address Proof, Photo, and Sign for all applicants.';
-                    this.message.error(msg, '');
+                  if (res['data'].length >= requiredDocCount && this.velidateDocument(res['data'])) {
+                    await this.addAccountComp.saveANext();
+                  } else {
+                    this.message.error(missingDocMsg, '');
                   }
                 }
                 else {
@@ -706,14 +714,15 @@ export class ProposalComponent implements OnInit {
 
       for (let doc of appDocs) {
         if (doc.IMAGE_DATA) {
-          if (doc.DOCUMENT_NAME === "Applicant ID Proof") hasId = true;
-          if (doc.DOCUMENT_NAME === "Applicant Address Proof") hasAddress = true;
-          if (doc.DOCUMENT_NAME === "Applicant Photo") hasPhoto = true;
-          if (doc.DOCUMENT_NAME === "Signature" || doc.DOCUMENT_NAME === "Sign") hasSign = true;
+          const docName = String(doc.DOCUMENT_NAME || '').trim().toLowerCase();
+          if (docName === 'applicant id proof') hasId = true;
+          if (docName === 'applicant address proof') hasAddress = true;
+          if (docName === 'applicant photo') hasPhoto = true;
+          if (docName === 'signature' || docName === 'sign' || docName === 'applicant signature') hasSign = true;
         }
       }
 
-      const isSignRequired = !(appNo === 1 && isFirstMinor);
+      const isSignRequired = this.isSignatureRequiredForApplicant(appNo, isFirstMinor);
 
       if (!hasId || !hasAddress || !hasPhoto || (isSignRequired && !hasSign)) {
         return false;
@@ -808,21 +817,22 @@ export class ProposalComponent implements OnInit {
     this.api.getDocument(this.APPLICANT_ID, null).subscribe({
       next: (res) => {
         if (res['code'] == 200) {
+          const failureReason = this.getDocVerificationFailure(res['data'], type);
           if (type == 'C') {
-            if (this.velidateDocChacker(res['data'], type)) {
+            if (!failureReason) {
               this.addAccountComp.completeChecker();
             } else {
               this.accountCreateButtonLoading = false;
-              this.message.error("Verify All Documents first", '');
+              this.message.error("Verify All Documents first", failureReason);
             }
           }
 
           if (type == 'V') {
-            if (this.velidateDocChacker(res['data'], type)) {
+            if (!failureReason) {
               this.addAccountComp.completeVerifier();
             } else {
               this.accountCreateButtonLoading = false;
-              this.message.error("Verify All Documents first", '');
+              this.message.error("Verify All Documents first", failureReason);
             }
           }
         }
@@ -838,12 +848,17 @@ export class ProposalComponent implements OnInit {
     });
   }
 
-  velidateDocChacker(docArray: Documents[], role: 'C' | 'V') {
+  velidateDocChacker(docArray: Documents[], role: 'C' | 'V'): boolean {
+    return !this.getDocVerificationFailure(docArray, role);
+  }
+
+  private getDocVerificationFailure(docArray: Documents[], role: 'C' | 'V'): string | null {
     const totalApplicants = this.getTotalApplicants();
     const isFirstMinor = this.isFirstApplicantMinor();
 
     for (let appNo = 1; appNo <= totalApplicants; appNo++) {
-      const appDocs = docArray.filter(doc => doc.APPLICANT_NO == appNo);
+      const appDocs = docArray.filter(doc => Number(doc.APPLICANT_NO) === appNo);
+      const isSignRequired = this.isSignatureRequiredForApplicant(appNo, isFirstMinor);
 
       let hasId = false;
       let hasAddress = false;
@@ -852,42 +867,41 @@ export class ProposalComponent implements OnInit {
 
       for (let doc of appDocs) {
         if (doc.IMAGE_DATA) {
-          if (doc.DOCUMENT_NAME === "Applicant ID Proof") {
-            if (role == 'C' && !doc.IS_APPROVED_CHECKER) return false;
-            if (role == 'V' && !doc.IS_APPROVED_VERIFIER) return false;
+          const docName = String(doc.DOCUMENT_NAME || '').trim().toLowerCase();
+          const isApproved = role == 'C' ? Boolean(doc.IS_APPROVED_CHECKER) : Boolean(doc.IS_APPROVED_VERIFIER);
+
+          if (docName === 'applicant id proof') {
+            if (!isApproved) return `Applicant ${appNo}: Applicant ID Proof is not verified.`;
             hasId = true;
           }
-          else if (doc.DOCUMENT_NAME === "Applicant Address Proof") {
-            if (role == 'C' && !doc.IS_APPROVED_CHECKER) return false;
-            if (role == 'V' && !doc.IS_APPROVED_VERIFIER) return false;
+          else if (docName === 'applicant address proof') {
+            if (!isApproved) return `Applicant ${appNo}: Applicant Address Proof is not verified.`;
             hasAddress = true;
           }
-          else if (doc.DOCUMENT_NAME === "Applicant Photo") {
-            if (role == 'C' && !doc.IS_APPROVED_CHECKER) return false;
-            if (role == 'V' && !doc.IS_APPROVED_VERIFIER) return false;
+          else if (docName === 'applicant photo') {
+            if (!isApproved) return `Applicant ${appNo}: Applicant Photo is not verified.`;
             hasPhoto = true;
           }
-          else if (doc.DOCUMENT_NAME === "Signature" || doc.DOCUMENT_NAME === "Sign") {
-            if (role == 'C' && !doc.IS_APPROVED_CHECKER) return false;
-            if (role == 'V' && !doc.IS_APPROVED_VERIFIER) return false;
+          else if (docName === 'signature' || docName === 'sign' || docName === 'applicant signature') {
+            // Joint applicants (2+ on non-minor accounts) do not require signature verification
+            if (isSignRequired && !isApproved) {
+              return `Applicant ${appNo}: Signature is not verified.`;
+            }
             hasSign = true;
           }
           else {
-            // For other uploaded non-mandatory documents, they must also be approved
-            if (role == 'C' && !doc.IS_APPROVED_CHECKER) return false;
-            if (role == 'V' && !doc.IS_APPROVED_VERIFIER) return false;
+            if (!isApproved) return `Applicant ${appNo}: ${doc.DOCUMENT_NAME || 'Document'} is not verified.`;
           }
         }
       }
 
-      const isSignRequired = !(appNo === 1 && isFirstMinor);
-
-      if (!hasId || !hasAddress || !hasPhoto || (isSignRequired && !hasSign)) {
-        return false;
-      }
+      if (!hasId) return `Applicant ${appNo}: Applicant ID Proof is missing.`;
+      if (!hasAddress) return `Applicant ${appNo}: Applicant Address Proof is missing.`;
+      if (!hasPhoto) return `Applicant ${appNo}: Applicant Photo is missing.`;
+      if (isSignRequired && !hasSign) return `Applicant ${appNo}: Signature is missing.`;
     }
 
-    return true;
+    return null;
   }
 
   @ViewChild('editStatus', { static: false }) editStatus?: TemplateRef<{

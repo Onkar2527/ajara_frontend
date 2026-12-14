@@ -265,7 +265,7 @@ export class PersonalComponent implements OnInit {
           if ((isNaN(age1) || age1 <= 0) && this.basicInfo['DOB_1']) {
             age1 = this.getAgeFromDob(this.basicInfo['DOB_1']);
           }
-          const isMinor = (age1 > 0 && age1 < 18) || (age1 <= 0 && Boolean(this.basicInfo.IS_MINOR));
+          const isMinor = (age1 > 0 && age1 < 18) || (age1 <= 0 && this.isMinorFlagTruthy(this.basicInfo.IS_MINOR));
           this.isMinor = isMinor;
           this.basicInfo.IS_MINOR = isMinor;
           this.isGuardian = isMinor;
@@ -275,13 +275,26 @@ export class PersonalComponent implements OnInit {
     });
   }
 
+  private isMinorFlagTruthy(val: any): boolean {
+    return val === true || val === 1 || val === '1' || val === 'true' || val === 'Y';
+  }
+
   getAgeFromDob(dobVal: any): number {
     if (!dobVal || typeof dobVal !== 'string') return 0;
     const parts = dobVal.trim().split(' ')[0].split('T')[0].replace(/[-.]/g, '/').split('/').filter((p: any) => p.length > 0);
     if (parts.length === 3) {
-      const day = parseInt(parts[0], 10);
-      const month = parseInt(parts[1], 10);
-      const year = parseInt(parts[2], 10);
+      let day: number;
+      let month: number;
+      let year: number;
+      if (parts[0].length === 4) {
+        year = parseInt(parts[0], 10);
+        month = parseInt(parts[1], 10);
+        day = parseInt(parts[2], 10);
+      } else {
+        day = parseInt(parts[0], 10);
+        month = parseInt(parts[1], 10);
+        year = parseInt(parts[2], 10);
+      }
       if (year > 1900 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
         const today = new Date();
         let age = today.getFullYear() - year;
@@ -304,7 +317,7 @@ export class PersonalComponent implements OnInit {
       return age < 18;
     }
     if (applicantNo === 1) {
-      return this.isMinor || Boolean(this.basicInfo.IS_MINOR);
+      return this.isMinor || this.isMinorFlagTruthy(this.basicInfo.IS_MINOR);
     }
     return false;
   }
