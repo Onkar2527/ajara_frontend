@@ -19,7 +19,14 @@ import {
   of,
   switchMap,
   tap,
+  catchError,
+  defaultIfEmpty,
+  filter,
+  map,
+  take,
+  timer,
 } from 'rxjs';
+import * as pdfjsLib from 'pdfjs-dist';
 import {
   AadhaarMeta,
   Aadhaar_History,
@@ -109,6 +116,8 @@ export class ApiService implements HttpInterceptor {
   };
 
   verifyPanUrl = environment.verifyPanUrl;
+  surepass_token = TOKENS.SUREPASS_TOKEN || TOKENS.PAN_VERIFY_TOKEN;
+  surepass_url = 'https://kyc-api.surepass.io/';
   //aadhaarBaseUrl = "http://aadharverifybackend.kredpool.in/api/addhar/";
 
   baseUrl = environment.baseUrl;
@@ -650,6 +659,460 @@ export class ApiService implements HttpInterceptor {
       this.verifyPanUrl,
       JSON.stringify(data),
       this.options
+    );
+  }
+
+  /** -----------------------------------------
+   * DigiLocker / Aadhaar Surepass Integration
+   * ----------------------------------------- */
+  private getSurepassHeaders(includeContentType = false): HttpHeaders {
+    const headersConfig: { [name: string]: string } = {
+      Authorization: `Bearer ${this.surepass_token}`,
+    };
+    if (includeContentType) {
+      headersConfig['Content-Type'] = 'application/json';
+    }
+    return new HttpHeaders(headersConfig);
+  }
+
+  Aadhaar_GetStatus(client_id: any): Observable<any> {
+    return this.httpClient.get(
+      `${this.surepass_url}api/v1/digilocker/status/${client_id}`,
+      { headers: this.getSurepassHeaders(true) }
+    );
+  }
+
+  checkAadhaarStatus(client_id: any): Observable<any> {
+    return client_id
+      ? timer(0, 3000).pipe(
+          take(60),
+          switchMap(() =>
+            this.Aadhaar_GetStatus(client_id).pipe(
+              catchError(() => of({ completed: false }))
+            )
+          ),
+          map((a: any) => !!a?.data?.completed),
+          filter((a: any) => a === true),
+          take(1),
+          defaultIfEmpty(false),
+          catchError(() => of(false))
+        )
+      : of(false);
+  }
+
+  /** Fetch all consented DigiLocker documents for a completed session. */
+  Aadhaar_GetListDocuments(client_id: any): Observable<any> {
+    return this.httpClient.get(
+      `${this.surepass_url}api/v1/digilocker/list-documents/${client_id}`,
+      { headers: this.getSurepassHeaders() }
+    );
+  }
+
+  /** Download a specific DigiLocker document by client_id and file_id, with endpoint fallbacks. */
+  Aadhaar_DownloadDocument(client_id: any, file_id: string): Observable<any> {
+    const headers = this.getSurepassHeaders();
+    const encodedId = encodeURIComponent(file_id);
+    return this.httpClient
+      .get(`${this.surepass_url}api/v1/digilocker/download-document/${client_id}/${encodedId}`, { headers })
+      .pipe(
+        catchError(() =>
+          this.httpClient.get(
+            `${this.surepass_url}api/v1/digilocker/download-document/${client_id}?file_id=${encodedId}`,
+            { headers }
+          )
+        ),
+        catchError(() =>
+          this.httpClient.get(
+            `${this.surepass_url}api/v1/digilocker/download-xml/${client_id}/${encodedId}`,
+            { headers }
+          )
+        ),
+        catchError(() =>
+          this.httpClient.post(
+            `${this.surepass_url}api/v1/digilocker/download-document`,
+            { client_id, file_id },
+            { headers: this.getSurepassHeaders(true) }
+          )
+        ),
+        catchError(() =>
+          this.httpClient.post(
+            `${this.surepass_url}api/v1/digilocker/download-document/${client_id}`,
+            { file_id },
+            { headers: this.getSurepassHeaders(true) }
+          )
+        )
+      );
+  }
+
+  /**
+   * Fetch Aadhaar XML data and consented PAN document for a session.
+   * When `skipStatusPoll` is true (caller already observed `completed === true`), skips re-polling status.
+   */
+  Aadhaar_GetDigiLockerData(client_id: any, skipStatusPoll = false): Observable<any> {
+    if (!client_id) return of({ completed: false });
+
+    const status$ = skipStatusPoll ? of(true) : this.checkAadhaarStatus(client_id);
+
+    return status$.pipe(
+      switchMap((completed: boolean) => {
+        if (!completed) {
+          return of({ completed: false });
+        }
+
+        return this.downloadAadhaarWithRetry(client_id).pipe(
+          switchMap((aadhaar: any) =>
+            this.Aadhaar_GetListDocuments(client_id).pipe(
+              catchError((error) => of({ error })),
+              switchMap((documents: any) => {
+                const docs = this.extractDigiLockerDocuments(documents);
+                const panDocument = this.findPanDocument(docs);
+
+                if (!panDocument) {
+                  return of({
+                    completed: true,
+                    aadhaar,
+                    documents,
+                    panSelected: false,
+                    documentsError: !!documents?.error,
+                    panDocument: null,
+                    panDownload: null,
+                    panXmlText: null,
+                    panPdfText: null,
+                    panExtraJson: null,
+                  });
+                }
+
+                const fileId = panDocument.file_id || panDocument.id || panDocument.doc_id || panDocument.uri;
+                if (!fileId) {
+                  return of({
+                    completed: true,
+                    aadhaar,
+                    documents,
+                    panSelected: true,
+                    documentsError: false,
+                    panDocument,
+                    panDownload: null,
+                    panXmlText: null,
+                    panPdfText: null,
+                    panExtraJson: null,
+                  });
+                }
+
+                const fileTypeHint = String(panDocument.file_type || '').toLowerCase();
+                return this.Aadhaar_DownloadDocument(client_id, String(fileId)).pipe(
+                  catchError((error) => of({ error })),
+                  switchMap((panDownload: any) =>
+                    this.resolvePanPayload(client_id, String(fileId), panDownload, fileTypeHint).pipe(
+                      map((extra) => ({
+                        completed: true,
+                        aadhaar,
+                        documents,
+                        panSelected: true,
+                        documentsError: false,
+                        panDocument,
+                        panDownload,
+                        ...extra,
+                      }))
+                    )
+                  )
+                );
+              })
+            )
+          )
+        );
+      }),
+      catchError(() => of({ completed: false }))
+    );
+  }
+
+  private downloadAadhaarWithRetry(client_id: any, attemptsLeft = 2): Observable<any> {
+    const headers = this.getSurepassHeaders();
+    return this.httpClient
+      .get(`${this.surepass_url}api/v1/digilocker/download-aadhaar/${client_id}`, { headers })
+      .pipe(
+        catchError((error) => of({ error })),
+        switchMap((res: any) => {
+          if (res?.data?.aadhaar_xml_data || attemptsLeft <= 0) {
+            return of(res);
+          }
+          return timer(1500).pipe(switchMap(() => this.downloadAadhaarWithRetry(client_id, attemptsLeft - 1)));
+        })
+      );
+  }
+
+  private resolvePanPayload(
+    client_id: any,
+    fileId: string,
+    panDownload: any,
+    fileTypeHint = ''
+  ): Observable<{ panXmlText: string | null; panPdfText: string | null; panExtraJson: any; panDebugReason?: string }> {
+    if (panDownload?.error) {
+      const errStatus = panDownload.error?.status || panDownload.error?.status_code || 'error';
+      return of({
+        panXmlText: null,
+        panPdfText: null,
+        panExtraJson: null,
+        panDebugReason: `download-document API failed (${errStatus})`,
+      });
+    }
+
+    const data = panDownload?.data || panDownload || {};
+    const mimeType = String(data?.mime_type || panDownload?.mime_type || fileTypeHint || '').toLowerCase();
+
+    const base64Content =
+      data?.file_content ||
+      data?.pdf_base64 ||
+      data?.xml_base64 ||
+      data?.base64 ||
+      (typeof data?.content === 'string' && !data.content.trim().startsWith('<') ? data.content : null);
+
+    if (typeof base64Content === 'string' && base64Content.trim().length > 20) {
+      const bytes = this.decodeBase64ToBytes(base64Content);
+      if (bytes) {
+        return from(this.parsePanBytes(bytes, mimeType));
+      }
+    }
+
+    const downloadUrl =
+      data?.download_url ||
+      data?.file_url ||
+      data?.document_url ||
+      data?.pdf_url ||
+      data?.xml_url ||
+      data?.url ||
+      panDownload?.download_url;
+
+    if (typeof downloadUrl === 'string' && downloadUrl.trim().length > 0) {
+      return this.fetchSignedPanDocument(downloadUrl).pipe(
+        switchMap((buffer) => from(this.parsePanBytes(new Uint8Array(buffer), mimeType))),
+        catchError((err) =>
+          this.tryDownloadPanXmlFallback(client_id, fileId).pipe(
+            map((fallback) => ({
+              ...fallback,
+              panDebugReason:
+                fallback.panXmlText || fallback.panExtraJson
+                  ? undefined
+                  : `Could not fetch DigiLocker file URL (${err?.status || 'CORS/network error'})`,
+            }))
+          )
+        )
+      );
+    }
+
+    return of({
+      panXmlText: null,
+      panPdfText: null,
+      panExtraJson: null,
+      panDebugReason: 'No download_url or file content in download-document response',
+    });
+  }
+
+  /**
+   * Fetches a signed Surepass document URL via dev-server proxy first (avoids S3 CORS in ng serve),
+   * then falls back to the backend proxy (for production builds), and finally direct download once.
+   */
+  private fetchSignedPanDocument(downloadUrl: string): Observable<ArrayBuffer> {
+    const devProxyUrl = `/digilocker-fetch?url=${encodeURIComponent(downloadUrl)}`;
+    const backendProxyUrl = `${this.baseUrl}aadhaar/digilocker-fetch?url=${encodeURIComponent(downloadUrl)}`;
+
+    const isHtmlBuffer = (buffer: ArrayBuffer): boolean => {
+      const head = new TextDecoder('utf-8', { fatal: false })
+        .decode(new Uint8Array(buffer).slice(0, 64))
+        .trim()
+        .toLowerCase();
+      return head.startsWith('<!doctype') || head.startsWith('<html');
+    };
+
+    const fetchViaBackendOrDirect = (): Observable<ArrayBuffer> =>
+      this.httpClient
+        .get(backendProxyUrl, { headers: this.httpHeaderMain, responseType: 'arraybuffer' })
+        .pipe(
+          switchMap((buffer) =>
+            isHtmlBuffer(buffer)
+              ? this.httpClient.get(downloadUrl, { responseType: 'arraybuffer' })
+              : of(buffer)
+          ),
+          catchError(() => this.httpClient.get(downloadUrl, { responseType: 'arraybuffer' }))
+        );
+
+    return this.httpClient.get(devProxyUrl, { responseType: 'arraybuffer' }).pipe(
+      catchError(() => fetchViaBackendOrDirect()),
+      switchMap((buffer) => (isHtmlBuffer(buffer) ? fetchViaBackendOrDirect() : of(buffer)))
+    );
+  }
+
+  private tryDownloadPanXmlFallback(
+    client_id: any,
+    fileId: string
+  ): Observable<{ panXmlText: string | null; panPdfText: string | null; panExtraJson: any }> {
+    const headers = this.getSurepassHeaders();
+    return this.httpClient
+      .post(
+        `${this.baseUrl}aadhaar/digilocker-xml`,
+        {
+          client_id,
+          file_id: fileId,
+          authorization: `Bearer ${this.surepass_token}`,
+        },
+        this.optionMain
+      )
+      .pipe(
+        catchError(() =>
+          this.httpClient.get(
+            `${this.surepass_url}api/v1/digilocker/download-xml/${client_id}/${encodeURIComponent(fileId)}`,
+            { headers }
+          )
+        ),
+        map((res: any) => ({
+          panXmlText: typeof res === 'string' ? res : res?.data?.xml || res?.data?.xml_data || null,
+          panPdfText: null,
+          panExtraJson: typeof res === 'object' ? res : null,
+        })),
+        catchError(() => of({ panXmlText: null, panPdfText: null, panExtraJson: null }))
+      );
+  }
+
+  private decodeBase64ToBytes(rawBase64: string): Uint8Array | null {
+    try {
+      const cleaned = rawBase64.replace(/^data:[^;]+;base64,/, '').replace(/\s+/g, '');
+      const binary = atob(cleaned);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return bytes;
+    } catch {
+      return null;
+    }
+  }
+
+  private async parsePanBytes(
+    bytes: Uint8Array,
+    mimeType: string
+  ): Promise<{ panXmlText: string | null; panPdfText: string | null; panExtraJson: any; panDebugReason?: string }> {
+    const head = new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 64)).trim();
+
+    if (head.startsWith('%PDF') || mimeType.includes('pdf')) {
+      const pdfResult = await this.extractTextFromPdfBytes(bytes);
+      return {
+        panXmlText: null,
+        panPdfText: pdfResult.text,
+        panExtraJson: null,
+        panDebugReason: pdfResult.reason,
+      };
+    }
+
+    const fullText = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+    const trimmed = fullText.trim();
+
+    if (trimmed.startsWith('<') || mimeType.includes('xml')) {
+      return { panXmlText: fullText, panPdfText: null, panExtraJson: null };
+    }
+
+    if (trimmed.startsWith('{') || trimmed.startsWith('[') || mimeType.includes('json')) {
+      try {
+        return { panXmlText: null, panPdfText: null, panExtraJson: JSON.parse(trimmed) };
+      } catch {
+        return { panXmlText: null, panPdfText: fullText, panExtraJson: null };
+      }
+    }
+
+    return { panXmlText: null, panPdfText: fullText, panExtraJson: null };
+  }
+
+  private async extractTextFromPdfBytes(bytes: Uint8Array): Promise<{ text: string | null; reason?: string }> {
+    try {
+      if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
+        const win = window as any;
+        pdfjsLib.GlobalWorkerOptions.workerSrc = win?.pdfWorkerSrc || '/assets/pdf.worker.min.js';
+      }
+      const loadingTask = pdfjsLib.getDocument({
+        data: bytes,
+        useSystemFonts: true,
+        disableFontFace: true,
+        isEvalSupported: false,
+      });
+      const pdf = await loadingTask.promise;
+      const pageTexts: string[] = [];
+      for (let pageNum = 1; pageNum <= Math.min(pdf.numPages, 3); pageNum++) {
+        const page = await pdf.getPage(pageNum);
+        const content = await page.getTextContent();
+        const rows = new Map<number, { x: number; s: string }[]>();
+        for (const item of content.items as any[]) {
+          if (!item?.str || !String(item.str).trim()) continue;
+          const y = Math.round(Number(item.transform?.[5] ?? 0) / 3);
+          const row = rows.get(y) ?? [];
+          row.push({ x: Number(item.transform?.[4] ?? 0), s: String(item.str) });
+          rows.set(y, row);
+        }
+        const text = [...rows.entries()]
+          .sort((a, b) => b[0] - a[0])
+          .map(([, row]) => row.sort((a, b) => a.x - b.x).map((r) => r.s).join(' '))
+          .join('\n')
+          .trim();
+        if (text) {
+          pageTexts.push(text);
+        }
+      }
+      await loadingTask.destroy().catch(() => undefined);
+      const combined = pageTexts.join('\n').trim();
+      if (combined) return { text: combined };
+      return { text: null, reason: 'PAN PDF has no selectable text layer (image-only PDF)' };
+    } catch (err: any) {
+      console.warn('PDF text extraction via pdfjs-dist failed:', err);
+      return {
+        text: null,
+        reason: `PDF reader failed (${err?.message || 'worker/parse error'})`,
+      };
+    }
+  }
+
+  private extractDigiLockerDocuments(response: any): any[] {
+    if (!response || response.error) return [];
+    const candidates = [
+      response?.data?.documents,
+      response?.data?.issued_documents,
+      response?.data?.files,
+      response?.documents,
+      response?.issued_documents,
+      response?.data,
+    ];
+    for (const candidate of candidates) {
+      if (Array.isArray(candidate)) {
+        return candidate;
+      }
+    }
+    return [];
+  }
+
+  private findPanDocument(documents: any[]): any {
+    if (!Array.isArray(documents)) return null;
+    const exactPancr = documents.find((doc: any) => String(doc?.doc_type || '').toUpperCase() === 'PANCR');
+    if (exactPancr) return exactPancr;
+    return (
+      documents.find((doc: any) => {
+        const docType = String(doc?.doc_type || doc?.doctype || doc?.document_type || doc?.type || '').toUpperCase();
+        const name = String(doc?.name || doc?.document_name || doc?.description || '').toUpperCase();
+        const uri = String(doc?.uri || doc?.file_id || '').toUpperCase();
+        return (
+          docType === 'PANCR' ||
+          docType === 'PAN' ||
+          docType.includes('PAN') ||
+          name.includes('PAN CARD') ||
+          name.includes('PAN VERIFICATION') ||
+          /\bPAN\b/.test(name) ||
+          uri.includes('PANCR') ||
+          uri.includes('INCOMETAX.PAN')
+        );
+      }) || null
+    );
+  }
+
+  verifyAadhaar(data: any): Observable<any> {
+    return this.httpClient.post(
+      `${this.surepass_url}api/v1/digilocker/initialize`,
+      { data: data },
+      { headers: this.getSurepassHeaders(true) }
     );
   }
 

@@ -17,6 +17,9 @@ export const TOKENS = {
   // PAN Verification Token
   PAN_VERIFY_TOKEN: 'YOUR_PAN_VERIFY_TOKEN_HERE',
 
+  // Surepass API Token (used for DigiLocker Aadhaar & PAN verification)
+  SUREPASS_TOKEN: 'YOUR_SUREPASS_TOKEN_HERE',
+
   // Voter ID, Driving License & Passport Verification Token (Surepass Sandbox)
   VOTER_ID_LICENSE_TOKEN: 'YOUR_VOTER_ID_LICENSE_TOKEN_HERE',
 

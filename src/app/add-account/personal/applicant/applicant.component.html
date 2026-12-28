@@ -121,9 +121,11 @@
           <input nz-input [(ngModel)]="basicInfo['AADHAAR_NO_' + applicantNo]" mask="XXXX XXXX 0000"
             [hiddenInput]="true" placeholder="Enter Aadhaar number" style="flex: 1;" maxlength="14" />
 
-          <button nz-button nzType="primary" (click)="getOtp()" [nzLoading]="loadOtpButton"
+          <button *ngIf="!enableDigiLocker" nz-button nzType="primary" (click)="getOtp()" [nzLoading]="loadOtpButton"
             [disabled]="!isAadhaarValid()">Get OTP</button>
 
+          <button *ngIf="enableDigiLocker" type="button" nz-button nzType="primary" (click)="initializeDigiLockerVerification()"
+            [nzLoading]="loadDigiLockerButton" [disabled]="!isAadhaarValid()">DigiLocker</button>
 
           <div nz-row *ngIf="aadhaarVerify.aadhar_history.IS_VERIFIED" class="success-tip">
             <div nz-col nzSpan="24">
@@ -131,10 +133,11 @@
             </div>
           </div>
         </nz-input-group>
+        <p *ngIf="enableDigiLocker && aadhaarVerify.verfication_window_open" style="color:red; margin-bottom: 0;">Please close verification window to fetch Aadhaar details.</p>
         <div *ngIf="docFormatHint('AADHAAR', basicInfo['AADHAAR_NO_' + applicantNo]) as hint" class="doc-format-error">{{ hint }}</div>
       </nz-form-item>
 
-      <nz-form-item *ngIf="aadhaarVerify.showOtp">
+      <nz-form-item *ngIf="!enableDigiLocker && aadhaarVerify.showOtp">
         <nz-form-label>Enter OTP</nz-form-label>
         <nz-input-group nzCompact style="display: flex;">
           <input type="password" nz-input [(ngModel)]="aadhaarVerify.meta.otp" placeholder="Enter OTP"
@@ -162,15 +165,16 @@
         <nz-input-group nzCompact>
           <input nz-input [(ngModel)]="basicInfo[applicantNo == 1 ? 'PAN_NUMBER' : 'PAN_NUMBER' + applicantNo]"
             mask="KKKKKNNNNK" [patterns]="panMaskPatterns" [hiddenInput]="true"
-            placeholder="Enter PAN Number" style="width: calc(100% - 70px);"
+            placeholder="Enter PAN Number" [style.width]="enableDigiLocker ? '100%' : 'calc(100% - 70px)'"
             maxlength="10" />
-          <button nz-button (click)="verifyPan()" [nzLoading]="loadPanButton">Verify</button>
+          <button *ngIf="!enableDigiLocker" nz-button (click)="verifyPan()" [nzLoading]="loadPanButton">Verify</button>
           <div nz-row *ngIf="aadhaarVerify.pan_history.IS_VERIFIED" class="success-tip">
             <div nz-col nzSpan="24">
               Pan verified successfully {{aadhaarVerify.pan_history.APPLICANT_FULL_NAME}}
             </div>
           </div>
         </nz-input-group>
+        <p *ngIf="enableDigiLocker && !aadhaarVerify.pan_history.IS_VERIFIED && aadhaarVerify.panSelectionMissing" style="color:red; margin-bottom: 0;">Please select PAN in DigiLocker verification.</p>
         <div *ngIf="docFormatHint('PAN', basicInfo[applicantNo == 1 ? 'PAN_NUMBER' : 'PAN_NUMBER' + applicantNo]) as hint" class="doc-format-error">{{ hint }}</div>
       </nz-form-item>
       <nz-form-item>

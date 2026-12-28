@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
+import { Component, EventEmitter, Input, OnDestroy, OnInit, Output } from '@angular/core';
 import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { Subject, lastValueFrom } from 'rxjs';
 import {
@@ -12,13 +12,14 @@ import { BasicInfo } from 'src/app/models/basicInfo';
 import { DOC_HINTS, DocKind, isValidDocNo } from 'src/app/models/document-patterns';
 import { dobFutureError } from 'src/app/models/dob';
 import { ApiService } from 'src/app/service/api.service';
+import { environment } from 'src/environments/environment';
 
 @Component({
   selector: 'app-applicant',
   templateUrl: './applicant.component.html',
   styleUrls: ['./applicant.component.css'],
 })
-export class ApplicantComponent implements OnInit {
+export class ApplicantComponent implements OnInit, OnDestroy {
   @Input() applicantNo!: number;
   @Input() basicInfo: BasicInfo = new BasicInfo();
   @Input() APPLICANT_ID!: number;
@@ -34,11 +35,16 @@ export class ApplicantComponent implements OnInit {
   @Output() guardianCustomerId = new EventEmitter<string>();
 
   aadhaarVerify: Aadhaar = new Aadhaar(this.api, this.message);
+  enableDigiLocker = environment.enableDigiLocker;
   loadAadhaarButton = false;
   loadOtpButton = false;
+  loadDigiLockerButton = false;
   loadPanButton = false;
   loadVoterButton: boolean = false;
   loadLicenseButton: boolean = false;
+
+  private digilockerPollTimer: any = null;
+  private activeDigiLockerWindow: Window | null = null;
 
   isCustomerIdGivenByUser: boolean = false;
   userProvidedCustomerId: string = '';
@@ -171,6 +177,166 @@ export class ApplicantComponent implements OnInit {
       },
       error: () => {
         this.loadOtpButton = false;
+      },
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.clearDigiLockerPolling();
+    this.closeDigiLockerWindow();
+  }
+
+  private clearDigiLockerPolling() {
+    if (this.digilockerPollTimer) {
+      clearInterval(this.digilockerPollTimer);
+      this.digilockerPollTimer = null;
+    }
+  }
+
+  private closeDigiLockerWindow() {
+    try {
+      if (this.activeDigiLockerWindow && !this.activeDigiLockerWindow.closed) {
+        this.activeDigiLockerWindow.close();
+      }
+    } catch {
+      // Ignore if browser blocks window close
+    }
+    this.activeDigiLockerWindow = null;
+  }
+
+  async initializeDigiLockerVerification() {
+    if (!this.isAadhaarValid()) {
+      this.message.error('Please enter valid 12-digit Aadhaar number.', '');
+      return;
+    }
+
+    this.aadhaarVerify.aadhar_history.AADHAAR_NUMBER = String(this.basicInfo['AADHAAR_NO_' + this.applicantNo]).replace(/\D/g, '');
+
+    if ((await this.checkBalance(1)) == 0) {
+      return;
+    }
+
+    this.clearDigiLockerPolling();
+    this.closeDigiLockerWindow();
+
+    // Open a centered popup synchronously on user click so popup blockers allow it
+    const width = 560;
+    const height = 720;
+    const left = Math.max(0, Math.round((window.screen.width - width) / 2));
+    const top = Math.max(0, Math.round((window.screen.height - height) / 2));
+    const childWindow = window.open(
+      '',
+      'digilocker_verification',
+      `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`
+    );
+
+    this.loadDigiLockerButton = true;
+    this.aadhaarVerify.initializeAadhaarVerification().subscribe({
+      next: (res) => {
+        this.loadDigiLockerButton = false;
+        if (res !== true || !this.aadhaarVerify.meta.url) {
+          if (childWindow && !childWindow.closed) childWindow.close();
+          return;
+        }
+        if (childWindow) {
+          childWindow.location.href = this.aadhaarVerify.meta.url;
+          this.activeDigiLockerWindow = childWindow;
+          this.aadhaarVerify.verfication_window_open = true;
+
+          let statusRequestInFlight = false;
+          const startedAt = Date.now();
+          const maxWaitMs = 10 * 60 * 1000;
+
+          this.digilockerPollTimer = setInterval(() => {
+            if (Date.now() - startedAt > maxWaitMs) {
+              this.clearDigiLockerPolling();
+              this.closeDigiLockerWindow();
+              this.aadhaarVerify.verfication_window_open = false;
+              this.message.error('Verification Expired', 'DigiLocker session expired. Please try again.');
+              return;
+            }
+
+            if (childWindow.closed) {
+              this.clearDigiLockerPolling();
+              this.activeDigiLockerWindow = null;
+              this.aadhaarVerify.verfication_window_open = false;
+              const clientId = this.aadhaarVerify.meta.client_id;
+              if (clientId) {
+                this.loadDigiLockerButton = true;
+                this.api.Aadhaar_GetStatus(clientId).subscribe({
+                  next: (statusRes: any) => {
+                    const s = statusRes?.data || {};
+                    if (s.completed) {
+                      this.getDigiLockerData(true);
+                    } else {
+                      this.loadDigiLockerButton = false;
+                    }
+                  },
+                  error: () => {
+                    this.loadDigiLockerButton = false;
+                  },
+                });
+              }
+              return;
+            }
+
+            if (statusRequestInFlight || !this.aadhaarVerify.meta.client_id) return;
+            statusRequestInFlight = true;
+
+            this.api.Aadhaar_GetStatus(this.aadhaarVerify.meta.client_id).subscribe({
+              next: (statusRes: any) => {
+                statusRequestInFlight = false;
+                const s = statusRes?.data || {};
+                if (s.failed) {
+                  this.clearDigiLockerPolling();
+                  this.closeDigiLockerWindow();
+                  this.aadhaarVerify.verfication_window_open = false;
+                  this.message.error('Verification Failed', s.error_description || 'DigiLocker verification failed.');
+                  return;
+                }
+                if (s.completed) {
+                  this.clearDigiLockerPolling();
+                  this.closeDigiLockerWindow();
+                  this.aadhaarVerify.verfication_window_open = false;
+                  this.getDigiLockerData(true);
+                }
+              },
+              error: () => {
+                statusRequestInFlight = false;
+              },
+            });
+          }, 1500);
+        } else {
+          alert('Please allow popups');
+        }
+      },
+      error: () => {
+        this.loadDigiLockerButton = false;
+        if (childWindow && !childWindow.closed) childWindow.close();
+      },
+    });
+  }
+
+  getDigiLockerData(skipStatusPoll = false) {
+    this.loadDigiLockerButton = true;
+    this.aadhaarVerify.getDigiLockerData(skipStatusPoll).subscribe({
+      next: (res: any) => {
+        if (res == true) {
+          this.saveAadhaarData();
+          this.Hit(1);
+        }
+
+        if (this.aadhaarVerify.pan_history.IS_VERIFIED && this.aadhaarVerify.pan_history.PAN_NUMBER) {
+          this.basicInfo['PAN_NUMBER' + (this.applicantNo > 1 ? this.applicantNo : '')] =
+            this.aadhaarVerify.pan_history.PAN_NUMBER;
+          this.savePanData();
+          this.Hit(2);
+        }
+
+        this.loadDigiLockerButton = false;
+      },
+      error: () => {
+        this.loadDigiLockerButton = false;
       },
     });
   }

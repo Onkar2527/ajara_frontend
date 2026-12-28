@@ -1,7 +1,7 @@
 import { ApiService } from "../service/api.service";
 import { PanMeta } from "./pan-meta";
 import { NzNotificationService } from 'ng-zorro-antd/notification'
-import { Subject } from "rxjs";
+import { ReplaySubject, Subject } from "rxjs";
 
 export class Aadhaar_History {
   ID?: number;
@@ -64,8 +64,20 @@ class AadhaarAddress {
 }
 
 export class AadhaarMeta {
+  prefill_options = {
+    id_number: '',
+  };
+  expiry_minutes = 10;
+  send_sms = false;
+  send_email = false;
+  verify_phone = false;
+  verify_email = false;
+  signup_flow = true;
+  redirect_url = 'https://google.com/';
+  state = 'test';
+  client_id: any = '';
+  url?: string;
   id_number: string = '';
-  client_id: string = '';
   otp_sent?: boolean;
   if_number?: boolean;
   otp: string = '';
@@ -196,6 +208,407 @@ export class Aadhaar {
   voter_history: Voter_History = new Voter_History();
 
   license_history: License_History = new License_History();
+
+  verfication_window_open: boolean = false;
+  panSelectionMissing: boolean = false;
+
+  initializeAadhaarVerification() {
+    const otpSubject = new ReplaySubject<any>(1);
+    this.otpSubject = otpSubject;
+    const cleanAadhaar = (this.aadhar_history.AADHAAR_NUMBER || '').replace(/\s+/g, '');
+    this.meta.prefill_options.id_number = cleanAadhaar;
+    this.meta.client_id = null;
+    this.meta.url = undefined;
+    this.isok = false;
+    this.showAadhaar = false;
+    this.showOtp = false;
+    this.aadhar_history.IS_VERIFIED = false;
+    this.panSelectionMissing = false;
+
+    const initPayload: any = {
+      expiry_minutes: this.meta.expiry_minutes,
+      send_sms: this.meta.send_sms,
+      send_email: this.meta.send_email,
+      verify_phone: this.meta.verify_phone,
+      verify_email: this.meta.verify_email,
+      signup_flow: this.meta.signup_flow,
+      state: this.meta.state,
+    };
+    if (cleanAadhaar) {
+      initPayload.prefill_options = { id_number: cleanAadhaar };
+    }
+
+    this.api.verifyAadhaar(initPayload).subscribe({
+      next: (n: any) => {
+        if (n.status_code == 200) {
+          const e = n.data;
+          this.meta.client_id = e.client_id;
+          this.meta.url = e.url;
+          this.message.success('Initialized Request', 'The digilocker verification window will open shortly.');
+          otpSubject.next(true);
+        } else {
+          this.message.error('Network Error❗', 'Please try again after sometimes');
+          otpSubject.next(false);
+        }
+        otpSubject.complete();
+      },
+      error: (n: any) => {
+        this.OVD_ERROR(n?.error?.message || 'Failed to initialize DigiLocker verification');
+        otpSubject.error(n);
+      }
+    });
+
+    return otpSubject;
+  }
+
+  getDigiLockerData(skipStatusPoll = false): Subject<any> {
+    const resultSubject = new ReplaySubject<any>(1);
+    this.subject = resultSubject;
+
+    this.api.Aadhaar_GetDigiLockerData(this.meta.client_id, skipStatusPoll).subscribe({
+      next: (bundle: any) => {
+        const aadhaarXml = bundle.aadhaar?.data?.aadhaar_xml_data;
+        let aadhaarVerified = false;
+
+        if (aadhaarXml) {
+          this.aadhar_history.DOB = aadhaarXml.dob;
+          this.aadhar_history.APPLICANT_FULL_NAME = aadhaarXml.full_name;
+          this.aadhar_history.GENDER = this.getGender(aadhaarXml.gender);
+          if (aadhaarXml.profile_image) {
+            this.aadhar_history.PROFILE_IMAGE = this.formatBase64Image(aadhaarXml.profile_image);
+          }
+          this.aadhar_history.IS_VERIFIED = true;
+
+          this.aadhar_address.DISTRICT = aadhaarXml.address?.dist || '';
+          this.aadhar_address.HOUSE = aadhaarXml.address?.house || '';
+          this.aadhar_address.COUNTRY = aadhaarXml.address?.country || '';
+          this.aadhar_address.SUB_DISTRICT = aadhaarXml.address?.subdist || '';
+          this.aadhar_address.VTC = aadhaarXml.address?.vtc || '';
+          this.aadhar_address.PO = aadhaarXml.address?.po || '';
+          this.aadhar_address.STATE = aadhaarXml.address?.state || '';
+          this.aadhar_address.STREET = aadhaarXml.address?.street || '';
+          this.aadhar_address.LOC = aadhaarXml.address?.loc || '';
+
+          this.message.success('Information fetched successfully', '');
+          this.MakeHistory();
+          this.showAadhaar = true;
+          aadhaarVerified = true;
+        } else {
+          this.showAadhaar = false;
+          this.aadhar_history.IS_VERIFIED = false;
+          const docs: any[] = Array.isArray(bundle?.documents?.data?.documents) ? bundle.documents.data.documents : [];
+          const hasAadhaarDoc = docs.some((d: any) => /ADHAR|AADHAAR/i.test(String(d?.doc_type || d?.name || '')));
+          if (!bundle.documentsError && docs.length > 0 && !hasAadhaarDoc) {
+            this.message.error('Please select Aadhaar', 'Aadhaar was not selected in DigiLocker. Please select both Aadhaar and PAN.');
+          } else {
+            const errMsg = bundle?.aadhaar?.error?.error?.message || bundle?.aadhaar?.message || '';
+            this.message.error(
+              'Aadhaar Details Unavailable',
+              errMsg ? `Could not read Aadhaar from DigiLocker (${errMsg}).` : 'Could not read Aadhaar XML from DigiLocker. Please try again.'
+            );
+          }
+        }
+
+        this.processDigiLockerPan(bundle);
+
+        resultSubject.next(aadhaarVerified);
+        resultSubject.complete();
+      },
+      error: (n: any) => {
+        this.showAadhaar = false;
+        this.OVD_ERROR(n?.error?.message || 'Failed to fetch DigiLocker data');
+        resultSubject.error(n);
+      }
+    });
+
+    return resultSubject;
+  }
+
+  private processDigiLockerPan(bundle: any) {
+    if (!bundle.panSelected) {
+      this.showPan = false;
+      this.pan_history.IS_VERIFIED = false;
+
+      if (bundle.documentsError) {
+        this.panSelectionMissing = false;
+        this.message.warning(
+          'Unable to fetch PAN from DigiLocker',
+          'Could not read DigiLocker documents list. Please verify PAN separately if needed.'
+        );
+      } else {
+        this.panSelectionMissing = true;
+        this.message.error(
+          'Please select PAN',
+          'PAN was not selected in DigiLocker. Please select PAN during DigiLocker verification.'
+        );
+      }
+      return;
+    }
+
+    this.panSelectionMissing = false;
+    const { panNumber, fullName, category } = this.extractPanFromDigiLocker(bundle);
+    const resolvedPan = panNumber || (this.pan_history.PAN_NUMBER || '').trim().toUpperCase();
+    const resolvedName = fullName || this.aadhar_history.APPLICANT_FULL_NAME || '';
+
+    if (!resolvedPan) {
+      const reason = bundle?.panDebugReason ? ` (${bundle.panDebugReason})` : '';
+      console.warn('DigiLocker PAN extraction failed:', {
+        reason: bundle?.panDebugReason || null,
+        panDocument: bundle?.panDocument || null,
+        panDownloadError: bundle?.panDownload?.error?.status || bundle?.panDownload?.error || null,
+        hasXml: !!bundle?.panXmlText,
+        pdfTextLength: typeof bundle?.panPdfText === 'string' ? bundle.panPdfText.length : 0,
+        hasExtraJson: !!bundle?.panExtraJson,
+      });
+      this.showPan = false;
+      this.pan_history.IS_VERIFIED = false;
+      this.message.warning(
+        'PAN Details Unavailable',
+        `PAN was selected in DigiLocker, but PAN number could not be extracted${reason}. Please enter PAN and click Verify.`
+      );
+      return;
+    }
+
+    this.pan_history.PAN_NUMBER = resolvedPan;
+    this.pan_history.APPLICANT_FULL_NAME = resolvedName;
+    this.pan_history.IS_VERIFIED = true;
+    this.pan_history.CATEGORY = category || this.pan_history.CATEGORY || (resolvedPan.charAt(3) === 'P' ? 'person' : '');
+    this.meta1.id_number = resolvedPan;
+    this.meta1.full_name = resolvedName;
+    this.showPan = true;
+    this.isok = true;
+    this.message.success('PAN Verified', `Name on PAN : ${resolvedName || resolvedPan}`);
+  }
+
+  private extractPanFromDigiLocker(bundle: any): { panNumber: string; fullName: string; category: string } {
+    const panRegex = /\b([A-Z]{5}[0-9]{4}[A-Z])\b/i;
+    const downloadData = bundle?.panDownload?.data || bundle?.panDownload || {};
+    const extraData = bundle?.panExtraJson?.data || bundle?.panExtraJson || {};
+    const candidates = [
+      downloadData,
+      downloadData?.metadata,
+      downloadData?.document_details,
+      downloadData?.parsed_details,
+      downloadData?.pan_xml_data,
+      downloadData?.pan_data,
+      downloadData?.certificate_data,
+      downloadData?.user_details,
+      extraData,
+      extraData?.metadata,
+      extraData?.document_details,
+      extraData?.parsed_details,
+      extraData?.pan_xml_data,
+      extraData?.pan_data,
+      bundle?.panDocument,
+      bundle?.panDocument?.metadata,
+    ].filter(Boolean);
+
+    let panNumber = '';
+    let fullName = '';
+    let category = '';
+
+    for (const obj of candidates) {
+      if (!panNumber) {
+        const rawPan = obj.pan_number || obj.pan || obj.pan_no || obj.id_number || obj.PAN || '';
+        const match = String(rawPan).toUpperCase().match(panRegex);
+        if (match) {
+          panNumber = match[1];
+        }
+      }
+      if (!fullName) {
+        fullName = String(obj.full_name || obj.holder_name || obj.pan_name || obj.cname || '').trim();
+        if (!fullName && obj !== bundle?.panDocument && obj.name && !/pan\s*(card|verification)/i.test(String(obj.name))) {
+          fullName = String(obj.name).trim();
+        }
+      }
+      if (!category && obj.category) {
+        category = String(obj.category).trim();
+      }
+    }
+
+    const xmlCandidates = [
+      bundle?.panXmlText,
+      downloadData?.xml,
+      downloadData?.xml_data,
+      extraData?.xml,
+      extraData?.xml_data,
+      typeof downloadData?.content === 'string' && downloadData.content.includes('<') ? downloadData.content : null,
+    ].filter((x): x is string => typeof x === 'string' && x.trim().length > 0);
+
+    for (const xml of xmlCandidates) {
+      if (!panNumber) {
+        const panMatch = xml.toUpperCase().match(panRegex);
+        if (panMatch) {
+          panNumber = panMatch[1];
+        }
+      }
+      if (!fullName) {
+        fullName = this.extractNameFromPanXml(xml);
+      }
+    }
+
+    if (typeof bundle?.panPdfText === 'string' && bundle.panPdfText.trim().length > 0) {
+      const parsedPdf = this.parsePanText(bundle.panPdfText);
+      if (parsedPdf) {
+        if (!panNumber) panNumber = parsedPdf.panNumber;
+        if (!fullName && parsedPdf.name) fullName = parsedPdf.name;
+      } else if (!panNumber) {
+        const pdfPanMatch = bundle.panPdfText.toUpperCase().match(panRegex);
+        if (pdfPanMatch) {
+          panNumber = pdfPanMatch[1];
+        }
+      }
+      if (!fullName) {
+        const pdfNameMatch = bundle.panPdfText.match(
+          /(?:Holder\s*Name|Full\s*Name|Name)\s*[:\-]?\s*([A-Za-z][A-Za-z\s.]{2,60}?)(?=\s+(?:Date\s*of\s*Birth|DOB|Father|Gender|Permanent\s*Account|PAN|Status|Verified)\b|$)/i
+        );
+        if (pdfNameMatch) {
+          fullName = pdfNameMatch[1].trim();
+        }
+      }
+    }
+
+    if (!panNumber) {
+      panNumber = this.scanObjectForPan(bundle?.panDownload) || this.scanObjectForPan(bundle?.panDocument) || '';
+    }
+
+    if (!fullName) {
+      fullName = String(bundle?.documents?.data?.user_details?.name || '').trim();
+    }
+
+    return { panNumber, fullName, category };
+  }
+
+  private parsePanText(text: string): { panNumber: string; name: string } | null {
+    const panPattern = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+    const holderTypes = 'PCHFATBLJGKE';
+    const headerWords = new Set([
+      'INCOME', 'TAX', 'DEPARTMENT', 'GOVT', 'GOVERNMENT', 'INDIA', 'PERMANENT', 'ACCOUNT', 'NUMBER', 'CARD',
+      'SIGNATURE', 'DATE', 'BIRTH', 'FATHER', 'MOTHER', 'MALE', 'FEMALE', 'DOB', 'GENDER', 'HOLDER', 'VERIFIED',
+      'DIGITALLY', 'SIGNED', 'DIGILOCKER', 'ISSUED', 'STATUS', 'ACTIVE', 'NAME',
+      // PDF internal keywords (guard against binary/raw PDF streams)
+      'ENCODING', 'WINANSIENCODING', 'MACROMANENCODING', 'BASEFONT', 'SUBTYPE', 'FONT', 'FONTNAME',
+      'FONTDESCRIPTOR', 'FLATEDECODE', 'FILTER', 'LENGTH', 'STREAM', 'ENDSTREAM', 'ENDOBJ', 'OBJ',
+      'CATALOG', 'PAGES', 'MEDIABOX', 'RESOURCES', 'PROCSET', 'XOBJECT', 'COLORSPACE', 'DEVICERGB',
+      'DEVICEGRAY', 'HELVETICA', 'COURIER', 'TIMES', 'TOUNICODE', 'IDENTITY',
+    ]);
+
+    const upper = text.toUpperCase();
+    let panNumber = '';
+
+    for (const raw of upper.match(/\b[A-Z]{5}[0-9]{4}[A-Z]\b/g) ?? []) {
+      if (panPattern.test(raw) && holderTypes.includes(raw[3])) {
+        panNumber = raw;
+        break;
+      }
+    }
+
+    if (!panNumber) {
+      for (const line of upper.split(/\r?\n/)) {
+        const compact = line.replace(/[\s.:-]+/g, '');
+        const match = compact.match(/([A-Z]{5}[0-9]{4}[A-Z])/);
+        if (match && holderTypes.includes(match[1][3])) {
+          panNumber = match[1];
+          break;
+        }
+      }
+    }
+
+    if (!panNumber) return null;
+
+    const cleanPersonName = (line: string): string => {
+      const ascii = line.replace(/[^\x20-\x7e]/g, ' ').replace(/\s+/g, ' ').trim();
+      const tokens = ascii.replace(/[^A-Za-z .'-]/g, ' ').split(/\s+/).filter(Boolean);
+      if (!tokens.length) return '';
+      const candidate = tokens.join(' ').replace(/\s+/g, ' ').trim();
+      if (!/^[A-Za-z][A-Za-z .'-]{2,}$/.test(candidate)) return '';
+      const words = candidate.toUpperCase().split(/[^A-Z]+/).filter(Boolean);
+      if (!words.length || words.some((w) => headerWords.has(w))) return '';
+      return candidate.toUpperCase();
+    };
+
+    const ls = text.split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    let name = '';
+    const nameIdx = ls.findIndex((l) => /\bNAME\b/i.test(l) && !/\b(FATHER|MOTHER|PARENT)/i.test(l));
+    if (nameIdx >= 0) {
+      const sameLine = cleanPersonName(ls[nameIdx].replace(/^.*\bNAME\b[\s:/.-]*/i, ''));
+      if (sameLine) {
+        name = sameLine;
+      } else {
+        for (const nextLine of ls.slice(nameIdx + 1, nameIdx + 4)) {
+          if (/\b(FATHER|MOTHER|PARENT|DATE|DOB|GENDER|SIGNATURE)\b/i.test(nextLine)) break;
+          const v = cleanPersonName(nextLine);
+          if (v) {
+            name = v;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!name) {
+      const panLine = ls.findIndex((l) => l.toUpperCase().replace(/\s/g, '').includes(panNumber));
+      const after = ls.slice(panLine >= 0 ? panLine + 1 : 0).map(cleanPersonName).filter(Boolean);
+      const before = (panLine > 0 ? ls.slice(0, panLine) : []).map(cleanPersonName).filter(Boolean);
+      const pool = after.length ? after : before;
+      if (pool[0]) name = pool[0];
+    }
+
+    return { panNumber, name };
+  }
+
+  private scanObjectForPan(obj: any, depth = 0): string {
+    if (!obj || depth > 4) return '';
+    const panRegex = /\b([A-Z]{5}[0-9]{4}[A-Z])\b/i;
+    const ignoredKeys = new Set(['download_url', 'file_url', 'document_url', 'pdf_url', 'xml_url', 'url', 'content', 'file_content', 'base64', 'pdf_base64', 'xml_base64']);
+
+    if (typeof obj === 'string') {
+      const match = obj.toUpperCase().match(panRegex);
+      return match ? match[1] : '';
+    }
+
+    if (Array.isArray(obj)) {
+      for (const item of obj) {
+        const found = this.scanObjectForPan(item, depth + 1);
+        if (found) return found;
+      }
+      return '';
+    }
+
+    if (typeof obj === 'object') {
+      for (const key of Object.keys(obj)) {
+        if (ignoredKeys.has(key.toLowerCase())) continue;
+        const found = this.scanObjectForPan(obj[key], depth + 1);
+        if (found) return found;
+      }
+    }
+
+    return '';
+  }
+
+  private extractNameFromPanXml(xml: string): string {
+    try {
+      const doc = new DOMParser().parseFromString(xml, 'text/xml');
+      const elements = Array.from(doc.getElementsByTagName('*'));
+      for (const el of elements) {
+        const attrName = el.getAttribute('name') || el.getAttribute('full_name') || el.getAttribute('PName');
+        if (attrName && attrName.trim()) {
+          return attrName.trim();
+        }
+        const tag = el.tagName.toLowerCase();
+        if ((tag === 'pname' || tag === 'fullname' || tag === 'full_name' || tag === 'name') && el.textContent?.trim()) {
+          return el.textContent.trim();
+        }
+      }
+    } catch {
+      // Fallback regex if XML parsing fails
+    }
+
+    const attrMatch = xml.match(/(?:name|full_name|PName)="([^"]+)"/i);
+    if (attrMatch) return attrMatch[1].trim();
+    const tagMatch = xml.match(/<(?:PName|FullName|full_name|Name)>([^<]+)<\/(?:PName|FullName|full_name|Name)>/i);
+    return tagMatch ? tagMatch[1].trim() : '';
+  }
 
   getOTP() {
     this.meta.id_number = this.aadhar_history.AADHAAR_NUMBER;
