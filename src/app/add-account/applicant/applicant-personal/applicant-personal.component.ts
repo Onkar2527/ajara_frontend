@@ -673,14 +673,6 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
     { field: 'MIDDLE_NAME', message: "Applicant Middle Name" },
     { field: 'LAST_NAME', message: "Applicant Last Name" },
 
-    { field: 'F_OR_H_FIRST_NAME', message: "Father / Husband First Name" },
-    { field: 'F_OR_H_MIDDLE_NAME', message: "Father / Husband Middle Name" },
-    { field: 'F_OR_H_LAST_NAME', message: "Father / Husband Last Name" },
-
-    { field: 'MOTHERS_NAME', message: "Mother's First Name" },
-    { field: 'MOTHERS_MIDDLE_NAME', message: "Mother's Middle Name" },
-    { field: 'MOTHERS_LAST_NAME', message: "Mother's Last Name" },
-
     { field: 'DATE_OF_BIRTH', message: "Date of Birth" },
 
     { field: 'NATIONALITY', message: "Nationality" },
@@ -699,10 +691,6 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
 
     { field: 'EMAIL_ID', message: "Email ID" },
 
-    { field: 'RELIGION', message: "Religion" },
-
-    { field: 'CASTE', message: "Caste" },
-
     { field: 'ID_PROOF', message: "Identity Proof" },
 
     { field: 'ID_PROOF_NUMBER', message: "Identity Proof Number" },
@@ -716,14 +704,6 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
 
     { field: 'PROFESSION', message: "Profession" }
 
-  ]
-
-  mendetory_religion = [
-    { field: 'OTHER_RELIGION', message: "Other Religion" }
-  ]
-
-  mendentory_cast = [
-    { field: 'OTHER_CASTE', message: "Other Caste" }
   ]
 
   mendentory_minor = [
@@ -1104,24 +1084,6 @@ export class ApplicantPersonalComponent implements OnInit, OnChanges {
       if (!addressValidation.isValid) {
         this.message.error(addressValidation.message, '');
         isOk = false;
-      }
-    }
-
-    if (this.personalInfo.RELIGION == 'G') {
-      for (let field of this.mendetory_religion) {
-        if (!this.personalInfo[field.field as keyof PersonalInfo]) {
-          this.message.error(`${field.message} is Mandatory`, '');
-          isOk = false;
-        }
-      }
-    }
-
-    if (this.personalInfo.CASTE == 'G') {
-      for (let field of this.mendentory_cast) {
-        if (!this.personalInfo[field.field as keyof PersonalInfo]) {
-          this.message.error(`${field.message} is Mandatory`, '');
-          isOk = false;
-        }
       }
     }
 
